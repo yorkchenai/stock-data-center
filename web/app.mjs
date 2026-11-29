@@ -161,22 +161,22 @@ const periodStates = {
 const chart = LC.createChart(elements.chart, {
   autoSize: true,
   layout: {
-    background: { type: LC.ColorType.Solid, color: "#ffffff" },
-    textColor: "#7d8b9a",
+    background: { type: LC.ColorType.Solid, color: "#312638" },
+    textColor: "#cbbdd1",
     fontFamily: "ui-monospace, SFMono-Regular, monospace",
     fontSize: 11,
     attributionLogo: false,
-    panes: { enableResize: false, separatorColor: "#e5ebf0" },
+    panes: { enableResize: false, separatorColor: "#51415b" },
   },
-  grid: { vertLines: { color: "#f0f3f6" }, horzLines: { color: "#f0f3f6" } },
+  grid: { vertLines: { color: "#44364e" }, horzLines: { color: "#44364e" } },
   crosshair: {
     mode: LC.CrosshairMode.Normal,
-    vertLine: { color: "#74889b", labelBackgroundColor: "#344f65" },
-    horzLine: { color: "#9aa9b8", labelBackgroundColor: "#344f65" },
+    vertLine: { color: "#947b9e", labelBackgroundColor: "#6a4c7a" },
+    horzLine: { color: "#a88db3", labelBackgroundColor: "#6a4c7a" },
   },
-  rightPriceScale: { borderColor: "#e8edf1", minimumWidth: 76 },
+  rightPriceScale: { borderColor: "#51415b", minimumWidth: 76 },
   timeScale: {
-    borderColor: "#e3e9ef",
+    borderColor: "#51415b",
     rightOffset: 2,
     timeVisible: false,
     tickMarkFormatter: (time) => typeof time === "number" ? minuteTimeLabel(time) : null,
@@ -263,15 +263,15 @@ for (const [index, panel] of PANELS.entries()) {
   legendElements.push(legend);
 }
 const minutePrice = chart.addSeries(LC.LineSeries, {
-  ...common, color: "#23749d", lineWidth: 1.5, visible: false,
+  ...common, color: "#b2daff", lineWidth: 1.5, visible: false,
 }, 0);
 const minuteAverage = chart.addSeries(LC.LineSeries, {
-  ...common, color: "#976012", lineWidth: 1.5, visible: false,
+  ...common, color: "#f1c78f", lineWidth: 1.5, visible: false,
 }, 0);
 const averageLegend = document.createElement("label");
 averageLegend.className = "legend-field";
-averageLegend.style.color = "#976012";
-averageLegend.style.setProperty("--series-color", "#976012");
+averageLegend.style.color = "#f1c78f";
+averageLegend.style.setProperty("--series-color", "#f1c78f");
 averageLegend.hidden = true;
 const averageCheckbox = document.createElement("input");
 averageCheckbox.type = "checkbox";
@@ -297,7 +297,7 @@ for (const [index, pane] of chart.panes().entries()) {
 for (const level of [30, 50, 70]) {
   lines.get("RSI14").createPriceLine({
     price: level,
-    color: "#c5d0da",
+    color: "#947b9e",
     lineWidth: 1,
     lineStyle: LC.LineStyle.Dashed,
     axisLabelVisible: false,
@@ -478,7 +478,7 @@ function renderRows(rows, { keepRange = false } = {}) {
   macd.setData(data.macd);
   for (const [field, series] of lines) series.setData(data.lines[field]);
   periodMarkers.setMarkers(rows.filter((row) => row.period_state === "forming").map((row) => ({
-    time: row.date, position: "aboveBar", shape: "circle", color: "#a26827", size: 1, text: "未完成",
+    time: row.date, position: "aboveBar", shape: "circle", color: "#f1c78f", size: 1, text: "未完成",
   })));
   if (!rows.length) {
     closeExtremes = [];

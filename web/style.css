@@ -1,14 +1,30 @@
+/* Deep Plum palette shared by stock, fund and ETF pages. */
 :root {
+  color-scheme: dark;
   font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
-  color: #243449;
-  background: #f3f6f9;
+  color: var(--ink);
+  background: var(--bg);
   font-synthesis: none;
   font-size: 16px;
-  --teal: #087e75;
-  --line: #e3e9ef;
-  --muted: #6b7b8d;
-  --rise: #cb4551;
-  --fall: #168575;
+  --bg: #241d29;
+  --ink: #f8eff9;
+  --muted: #cbbdd1;
+  --header: #35283f;
+  --surface: #312638;
+  --surface-raised: #392e42;
+  --surface-overlay: #312638f5;
+  --wash: #4b3556;
+  --line: #51415b;
+  --control-edge: #715981;
+  --accent: #e4bcf3;
+  --teal: var(--accent);
+  --primary: #663f79;
+  --primary-hover: #78498e;
+  --rise: #ff9ca3;
+  --fall: #93dfb5;
+  --warning: #f1c78f;
+  --nav-series: #e4bcf3;
+  --return-series: #a6caff;
 }
 * {
   box-sizing: border-box;
@@ -38,7 +54,7 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid #65bdb4;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 a {
@@ -46,16 +62,16 @@ a {
 }
 .app-header {
   height: 76px;
-  background: #142b40;
+  background: var(--header);
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 32px;
-  color: #d3dce5;
+  color: var(--muted);
 }
 .brand {
   text-decoration: none;
-  color: #fff;
+  color: var(--ink);
   font-size: 21px;
   font-weight: 650;
   letter-spacing: 0.03em;
@@ -67,13 +83,13 @@ a {
   font-size: 11px;
   letter-spacing: 0.17em;
   font-weight: 450;
-  color: #9fb3c4;
-  border-left: 1px solid #536779;
+  color: var(--muted);
+  border-left: 1px solid var(--control-edge);
   padding-left: 19px;
 }
 .header-note {
   font-size: 14px;
-  color: #b4c6d5;
+  color: var(--muted);
 }
 main {
   padding: 24px 28px 36px;
@@ -91,16 +107,16 @@ main {
   flex-direction: column;
   gap: 7px;
   font-size: 14px;
-  color: #526479;
+  color: var(--muted);
 }
 .query-bar input,
 .query-bar select,
 .locate-form input {
   height: 41px;
-  border: 1px solid #d3dde6;
+  border: 1px solid var(--line);
   border-radius: 5px;
-  background: #fff;
-  color: #23364c;
+  background: var(--surface);
+  color: var(--ink);
   padding: 0 11px;
   min-width: 142px;
 }
@@ -112,8 +128,8 @@ main {
   min-width: 120px;
   appearance: none;
   background-image:
-    linear-gradient(45deg, transparent 50%, #687d8d 50%),
-    linear-gradient(135deg, #687d8d 50%, transparent 50%);
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position:
     calc(100% - 15px) 18px,
     calc(100% - 10px) 18px;
@@ -130,19 +146,19 @@ main {
   font-weight: 600;
 }
 .primary {
-  background: var(--teal);
-  color: white;
+  background: var(--primary);
+  color: var(--ink);
 }
 .primary:hover {
-  background: #086e66;
+  background: var(--primary-hover);
 }
 .secondary {
-  background: white;
-  color: #35566a;
-  border-color: #d3dde6 !important;
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line) !important;
 }
 .secondary:hover {
-  background: #edf5f4;
+  background: var(--wash);
 }
 .status {
   font-size: 14px;
@@ -151,7 +167,7 @@ main {
   margin: 12px 0 18px;
 }
 .status.error {
-  color: #b2313c;
+  color: var(--rise);
 }
 .status.loading {
   color: var(--teal);
@@ -214,12 +230,12 @@ main {
   gap: 0;
   margin: 0 0 18px;
   font-size: 14px;
-  color: #51687a;
+  color: var(--muted);
   flex-wrap: wrap;
 }
 .analysis-order li + li:before {
   content: "·";
-  color: #9aabb8;
+  color: var(--muted);
   margin: 0 14px;
 }
 .analysis-order li:first-child {
@@ -233,10 +249,10 @@ main {
 }
 .chart-card,
 .daily-card {
-  border: 1px solid #dce4eb;
-  background: white;
+  border: 1px solid var(--line);
+  background: var(--surface);
   border-radius: 7px;
-  box-shadow: 0 2px 7px #18394f05;
+  box-shadow: 0 2px 7px #130d1c40;
   overflow: hidden;
 }
 .chart-toolbar {
@@ -257,20 +273,20 @@ main {
   border: 0;
   border-radius: 4px;
   padding: 7px 11px;
-  color: #687d90;
+  color: var(--muted);
   font-size: 14px;
   white-space: nowrap;
 }
 
 .range-controls button:hover {
-  background: #eff5f5;
+  background: var(--surface-raised);
 }
 .visible-range {
   font:
     12px ui-monospace,
     SFMono-Regular,
     monospace;
-  color: #7a8b9c;
+  color: var(--muted);
   text-align: right;
 }
 #chart-shell {
@@ -298,7 +314,7 @@ main {
   align-items: center;
   flex-wrap: wrap;
   font-size: 12px;
-  background: #ffffffed;
+  background: var(--surface-overlay);
   min-height: 25px;
 }
 .pane-legend h3 {
@@ -306,7 +322,7 @@ main {
   line-height: 25px;
   font-weight: 600;
   margin: 0 2px 0 0;
-  color: #31465b;
+  color: var(--ink);
 }
 .legend-field {
   display: flex;
@@ -333,11 +349,11 @@ main {
 }
 .close-extreme {
   position: absolute;
-  color: #a94344;
+  color: var(--rise);
   pointer-events: none;
 }
 .close-extreme[data-extreme="min"] {
-  color: #087e75;
+  color: var(--fall);
 }
 .close-extreme::before {
   position: absolute;
@@ -346,14 +362,14 @@ main {
   height: 6px;
   border-radius: 50%;
   background: currentColor;
-  box-shadow: 0 0 0 1px white;
+  box-shadow: 0 0 0 1px var(--surface);
   content: "";
 }
 .close-extreme span {
   position: absolute;
   padding: 1px 3px;
   border-radius: 2px;
-  background: #ffffffef;
+  background: var(--surface-overlay);
   font: 600 11px/15px ui-monospace, SFMono-Regular, monospace;
   white-space: nowrap;
 }
@@ -363,12 +379,12 @@ main {
   gap: 15px;
   padding: 11px 14px;
   border-top: 1px solid var(--line);
-  color: #8b99a7;
+  color: var(--muted);
   font-size: 12px;
 }
 .chart-footer a {
   text-decoration: none;
-  color: #6c8293;
+  color: var(--muted);
 }
 .daily-card {
   padding: 17px 16px;
@@ -404,10 +420,10 @@ main {
   padding: 0 5px;
 }
 .locate-form button {
-  border: 1px solid #d6e2e7;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: #f7fafb;
-  color: #435d70;
+  background: var(--surface-raised);
+  color: var(--ink);
   font-size: 13px;
   padding: 0 10px;
   white-space: nowrap;
@@ -419,7 +435,7 @@ main {
 }
 .detail-group h3 {
   font-size: 13px;
-  color: #7890a1;
+  color: var(--muted);
   margin: 0 0 6px;
   font-weight: 500;
 }
@@ -432,7 +448,7 @@ main {
   font-size: 12px;
 }
 .detail-group dt {
-  color: #63778a;
+  color: var(--muted);
 }
 .detail-group dd {
   font:
@@ -441,25 +457,25 @@ main {
     monospace;
   text-align: right;
   margin: 0;
-  color: #2e455b;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .precision-note {
   font-size: 12px;
   line-height: 1.6;
-  color: #8c9caa;
+  color: var(--muted);
   margin: 15px 0 10px;
 }
 .data-check {
   border-top: 1px solid var(--line);
   padding-top: 12px;
   font-size: 12px;
-  color: #6d8294;
+  color: var(--muted);
   line-height: 1.7;
 }
 .data-check summary {
   cursor: pointer;
-  color: #506c7e;
+  color: var(--muted);
 }
 .data-check p {
   margin: 8px 0 0;
@@ -676,20 +692,20 @@ main {
   flex-direction: column;
   gap: 5px;
   font-size: 14px;
-  color: #526479;
+  color: var(--muted);
 }
 .display-range-form input,
 .display-range-form button {
   height: 34px;
-  border: 1px solid #d3dde6;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fff;
-  color: #23364c;
+  background: var(--surface);
+  color: var(--ink);
   padding: 0 9px;
   font-size: 14px;
 }
 .display-range-form button {
-  background: #edf5f4;
+  background: var(--wash);
 }
 .display-range-form > span {
   font-size: 13px;
@@ -721,21 +737,21 @@ main {
   border: 1px solid transparent;
   border-radius: 4px;
 }
-.timeframe-buttons button { background: transparent; color: #465d72; }
-.timeframe-buttons button:hover { background: #eff5f5; }
+.timeframe-buttons button { background: transparent; color: var(--muted); }
+.timeframe-buttons button:hover { background: var(--surface-raised); }
 .timeframe-buttons button[aria-pressed="true"] {
-  background: #e4f2ef;
-  border-color: #bcd8d4;
-  color: #106862;
+  background: var(--wash);
+  border-color: var(--control-edge);
+  color: var(--ink);
 }
 .timeframe-status {
   margin: 0;
   flex-basis: 100%;
-  color: #4e667c;
+  color: var(--muted);
   line-height: 1.55;
   font-size: 13px;
 }
-.timeframe-status[data-incomplete] { color: #8b531d; }
+.timeframe-status[data-incomplete] { color: var(--warning); }
 #range-controls[hidden], #range-form[hidden] { display: none; }
 @media (max-width: 760px) {
   .timeframe-toolbar { padding: 8px; gap: 6px; }

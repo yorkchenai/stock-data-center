@@ -1,9 +1,9 @@
 import { FUND_CATEGORIES, FUND_CODE, MAX_FILE_BYTES, fundFreshness, normalizeFund, searchCatalog, shanghaiToday } from "./data.mjs";
 import { FUND_RISK_REFERENCE, PERIODS, analyzePerformance, periodReturn, periodStart, selectWindow } from "./performance.mjs";
 import { RISK_RATINGS, riskRating, riskRatingRange } from "./risk-ratings.mjs";
-import { createDrawdownChart } from "./charts.mjs?v=dual-axis-1";
+import { createDrawdownChart } from "./charts.mjs?v=deep-plum-1";
 import { BUNDLE_BYTES, normalizeChartFile } from "./chart-data.mjs";
-import { createNavReturnChart } from "./nav-chart.mjs?v=dual-axis-1";
+import { createNavReturnChart } from "./nav-chart.mjs?v=deep-plum-1";
 import { fetchFund, fetchFundDirectory, readPageData } from "./providers.mjs";
 import { watchValuation } from "./valuation.mjs";
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "../snapshot-client.mjs";
@@ -105,6 +105,7 @@ function restore() {
       list:Array.isArray(raw.list) ? raw.list.filter((v)=>typeof v?.code==="string" && FUND_CODE.test(v.code)) : [],
       hidden:Array.isArray(raw.hidden) ? raw.hidden : [],
       favorites:raw.favorites===true,
+      pinLatest:raw.pinLatest===true,
       syncedWatchlist:raw.syncedWatchlist===true,
       libraryLinked:raw.libraryLinked===true,
       type:Object.hasOwn(FUND_CATEGORIES,raw.type) ? raw.type : "",
@@ -116,6 +117,8 @@ function restore() {
   }
 }
 const state = restore();
+const pinLatest = $("pin-fund-latest");
+pinLatest.checked = state.pinLatest===true;
 for (const row of state.list) catalog.set(row.code,row);
 function save() {
   try { localStorage.setItem(key,JSON.stringify(state)); }
@@ -305,9 +308,15 @@ function tableValue(id, row, fund, estimates) {
     : periodReturn(fund,id);
   return {...result,format:pct,percent:true};
 }
-function visibleColumns() { return columns.filter(([id])=>!state.hidden.includes(id) || ["name","actions"].includes(id)); }
+function visibleColumns() {
+  const visible = columns.filter(([id])=>!state.hidden.includes(id) || ["name","actions"].includes(id));
+  const index = visible.findIndex(([id])=>id==="latest-change");
+  if (pinLatest.checked && index>=0) visible.push(...visible.splice(index,1));
+  return visible;
+}
 function renderList() {
   const active = visibleColumns();
+  $("fund-table").classList.toggle("pin-latest",pinLatest.checked && active.at(-1)?.[0]==="latest-change");
   if (syncLink) syncLink.hidden=!online || cloudEntries!==null;
   $("show-all").setAttribute("aria-pressed",String(!state.favorites));
   $("show-favorites").setAttribute("aria-pressed",String(state.favorites));
@@ -799,6 +808,10 @@ async function importFiles(event) {
 
 for (const [id,label] of Object.entries(FUND_CATEGORIES)) $("type-filter").append(tag("option",label,{value:id}));
 $("type-filter").value=state.type;
+pinLatest.addEventListener("change",()=>{
+  state.pinLatest=pinLatest.checked;
+  save();renderList();
+});
 $("type-filter").addEventListener("change",()=>{state.type=$("type-filter").value;save();renderList();});
 $("show-all").addEventListener("click",()=>{state.favorites=false;save();renderList();});
 $("show-favorites").addEventListener("click",()=>{state.favorites=true;save();renderList();});

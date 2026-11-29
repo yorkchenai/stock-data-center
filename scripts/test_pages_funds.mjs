@@ -642,6 +642,37 @@ try {
   report.valuation = {fixedLabels:true,listColumns:true,automatic:true,background:true,manual:true,retainsLastQuote:true,
     listReloadConfirmedNav:true,listNavRetry:true,listRefresh:true,historyLoadsDuringRefresh:0};
   await context.close();
+
+  const homeScreen = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await homeScreen.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", {value:true});
+    const key = "stock-data-center.off-market-funds.v1";
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({libraryLinked:true}));
+  });
+  let signInNavigations = 0;
+  await homeScreen.route(/^https:\/\//, (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname !== "sdc-fund-portfolio.finalnoodle2.chatgpt.site") return route.abort();
+    signInNavigations++;
+    const nonce = url.pathname.split("/").at(-2);
+    const snapshot = {rows:["0189931","0141940"],token:"01234567-89ab-cdef-0123-456789abcdef"};
+    return route.fulfill({status:302,headers:{location:origin+"funds.html#sdc-fund-list="+nonce+"."+encodeURIComponent(JSON.stringify(snapshot))}});
+  });
+  const shortcut = await homeScreen.newPage();
+  await shortcut.goto(origin+"funds.html");
+  await shortcut.getByRole("link",{name:"连接云端清单"}).waitFor();
+  assert.equal(signInNavigations,0);
+  await shortcut.getByRole("link",{name:"连接云端清单"}).click();
+  await shortcut.locator('tr[data-fund-code="018993"]').waitFor();
+  assert.equal(signInNavigations,1);
+  await shortcut.reload();
+  await shortcut.getByRole("link",{name:"更新云端清单"}).waitFor();
+  assert.equal(await shortcut.locator("tr[data-fund-code]").count(),2);
+  await shortcut.getByRole("button",{name:"自选基金",exact:true}).click();
+  assert.equal(await shortcut.locator("tr[data-fund-code]").count(),1);
+  assert.equal(signInNavigations,1);
+  await homeScreen.close();
+  report.homeScreenCloudList = {opensWithoutSignIn:true, explicitSync:true, retainsLastSyncedList:true};
 } finally {
   await browser.close();
   await new Promise((resolve)=>server.close(resolve));

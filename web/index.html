@@ -6,10 +6,10 @@
     <title>行情研究室 · 股票技术分析</title>
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-    <link rel="stylesheet" href="./style.css?v=deep-plum-1" />
+    <link rel="stylesheet" href="./style.css?v=stock-watchlist-1" />
     <link rel="stylesheet" href="./sections.css?v=deep-plum-1" />
     <script src="./vendor/lightweight-charts-5.2.0.js" defer></script>
-    <script src="./app.mjs" type="module"></script>
+    <script src="./app.mjs?v=stock-watchlist-1" type="module"></script>
   </head>
   <body>
     <header class="app-header section-header">
@@ -22,6 +22,24 @@
       </nav>
     </header>
     <main>
+      <nav class="stock-view-switch" aria-label="股票 / 指数视图">
+        <button id="show-stock-analysis" type="button" aria-controls="stock-analysis" aria-pressed="true">行情分析</button>
+        <button id="show-stock-watchlist" type="button" aria-controls="stock-watchlist" aria-pressed="false">自选股 <span id="stock-watchlist-count"></span></button>
+      </nav>
+      <section id="stock-watchlist" class="stock-watchlist" aria-labelledby="stock-watchlist-title" hidden>
+        <h1 id="stock-watchlist-title">自选股</h1>
+        <form id="stock-watchlist-form" class="query-bar">
+          <label class="symbol-field" for="stock-watchlist-symbol">股票 / 指数代码
+            <input id="stock-watchlist-symbol" placeholder="如 600519、sh000001" required maxlength="8" autocomplete="off" spellcheck="false" />
+          </label>
+          <button class="primary" type="submit">添加自选</button>
+        </form>
+        <p id="stock-watchlist-status" class="stock-watchlist-note" role="status"></p>
+        <p id="stock-watchlist-empty" class="stock-watchlist-note">输入代码，或从行情分析页添加当前标的。</p>
+        <ul id="stock-watchlist-items" class="stock-watchlist-items" aria-label="自选股清单"></ul>
+        <p class="stock-watchlist-note">清单保存在当前浏览器。行情显示最近一次载入的收盘数据。</p>
+      </section>
+      <section id="stock-analysis" aria-label="行情分析">
       <form id="query-form" class="query-bar" aria-label="加载历史行情">
         <label class="symbol-field"
           >股票 / 指数代码<input
@@ -57,6 +75,8 @@
         <div class="instrument">
           <h1 id="instrument-name">科创50</h1>
           <span id="instrument-code">sh000688 · 指数</span>
+          <button id="favorite-current-stock" class="stock-watchlist-button" type="button" aria-pressed="false" disabled>添加自选</button>
+          <span id="favorite-current-status" class="stock-watchlist-note" role="status"></span>
         </div>
         <div class="quote">
           <span class="caption" id="quote-caption">所选交易日收盘</span
@@ -155,6 +175,7 @@
           </details>
         </aside>
       </div>
+      </section>
     </main>
   </body>
 </html>

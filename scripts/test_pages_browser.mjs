@@ -115,7 +115,8 @@ try {
     await page.route("https://push2his.eastmoney.com/**", async (route) => {
       const u = new URL(route.request().url()),
         start = u.searchParams.get("beg"),
-        end = u.searchParams.get("end");
+        end = u.searchParams.get("end"),
+        code = u.searchParams.get("secid") === "1.600519" ? "600519" : "000688";
       const rows = snapshot.rows.filter(
         (r) =>
           r.date.replaceAll("-", "") >= start &&
@@ -124,8 +125,8 @@ try {
       await route.fulfill({
         json: {
           data: {
-            code: "000688",
-            name: "科创50",
+            code,
+            name: code === "600519" ? "贵州茅台" : "科创50",
             market: 1,
             klines: rows.map((r) =>
               [
@@ -254,6 +255,33 @@ try {
       closeMarkers,
       ...layout,
     });
+    if (mobile) {
+      await page.locator("#favorite-current-stock").click();
+      await page.locator("#show-stock-watchlist").click();
+      assert.equal(await page.locator("#stock-analysis").isVisible(), false);
+      const saved = page.locator("#stock-watchlist-items li");
+      assert.match(await saved.first().textContent(), /科创50.*sh000688/);
+      await page.locator("#stock-watchlist-symbol").fill("600519");
+      await page.locator("#stock-watchlist-form button").click();
+      assert.equal(await saved.count(), 2);
+      await page.locator("#stock-watchlist-symbol").fill("sh600519");
+      await page.locator("#stock-watchlist-form button").click();
+      assert.match(await page.locator("#stock-watchlist-status").textContent(), /已在自选股中/);
+      await page.reload();
+      await page.waitForFunction(() => !document.querySelector("#favorite-current-stock").disabled);
+      await page.locator("#show-stock-watchlist").click();
+      assert.equal(await saved.count(), 2);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await saved.nth(1).getByRole("button", { name: "sh600519", exact: true }).click();
+      await page.waitForFunction(() => document.querySelector("#instrument-name").textContent === "贵州茅台");
+      assert.equal(await page.locator("#stock-analysis").isVisible(), true);
+      await page.locator("#show-stock-watchlist").click();
+      assert.match(await saved.nth(1).textContent(), /贵州茅台.*sh600519/);
+      await saved.nth(1).getByRole("button", { name: "移除 贵州茅台" }).click();
+      assert.equal(await saved.count(), 1);
+      await page.locator("#show-stock-analysis").click();
+      assert.deepEqual(errors, [], "stock watchlist runtime errors");
+    }
     // Explicit failure must leave old data clearly identified and show an error.
     await page.unroute("https://push2his.eastmoney.com/**");
     await page.route(

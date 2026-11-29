@@ -109,6 +109,9 @@ test("history loading and local display adjustments use separate actions", async
     append(...children) {
       this.children.push(...children);
     }
+    replaceChildren(...children) {
+      this.children = children;
+    }
     setAttribute() {}
     toggleAttribute() {}
     querySelectorAll(selector) {
@@ -213,6 +216,7 @@ test("history loading and local display adjustments use separate actions", async
   );
   Object.assign(globalThis, {
     window: {
+      addEventListener() {},
       LightweightCharts: {
         createChart: () => chart,
         createSeriesMarkers: () => ({ setMarkers() {} }),

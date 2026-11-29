@@ -758,3 +758,68 @@ main {
   .timeframe-buttons button, #minute-refresh { padding: 6px 7px; font-size: 13px; }
 }
 .pane-legend .legend-field[hidden] { display: none; }
+
+.stock-view-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.stock-view-switch button,
+.stock-watchlist-button {
+  min-height: 40px;
+  padding: 6px 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--control-edge);
+  border-radius: 7px;
+  font-size: 14px;
+}
+.stock-view-switch button[aria-pressed="true"],
+.stock-watchlist-button[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 650;
+}
+.stock-watchlist {
+  padding: clamp(12px, 2.2vw, 24px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.stock-watchlist h1 { margin: 0 0 1rem; }
+.stock-watchlist-note {
+  color: var(--muted);
+  font-size: 14px;
+}
+.stock-watchlist-note:empty { display: none; }
+.stock-watchlist-items {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+}
+.stock-watchlist-items li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: clamp(8px, 3vw, 28px);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.stock-watchlist-items span {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+.stock-watchlist-name {
+  padding: 0;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  font-weight: 650;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.stock-watchlist-quote { text-align: right; font-variant-numeric: tabular-nums; }
+.stock-watchlist-items .stock-rise { color: var(--rise); }
+.stock-watchlist-items .stock-fall { color: var(--fall); }
+#favorite-current-stock { margin-top: 6px; }

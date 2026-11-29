@@ -72,6 +72,7 @@ let navRange = [];
 let returnPoints = [];
 const loopback = ["127.0.0.1","localhost","[::1]"].includes(location.hostname);
 const online = document.documentElement.dataset.mode==="pages";
+const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 let pageConfig;
 function fetchPageConfig() {
   if (!pageConfig) {
@@ -108,6 +109,8 @@ function restore() {
       pinLatest:raw.pinLatest===true,
       syncedWatchlist:raw.syncedWatchlist===true,
       libraryLinked:raw.libraryLinked===true,
+      cachedCloudList:Array.isArray(raw.cachedCloudList) ? raw.cachedCloudList.filter((v)=>typeof v?.code==="string" &&
+        FUND_CODE.test(v.code) && typeof v.favorite==="boolean") : null,
       type:Object.hasOwn(FUND_CATEGORIES,raw.type) ? raw.type : "",
       sort:columns.some(([id])=>id===raw.sort && id!=="actions") ? raw.sort : "name",
       descending:raw.descending===true,
@@ -128,6 +131,8 @@ function save() {
 const syncLink=$("sync-watchlist");
 const syncResult=consumeWatchlistSync();
 const cloudEntries=syncResult?.entries??null;
+const cachedCloudList=standalone && online && cloudEntries===null ? state.cachedCloudList??null : null;
+const displayedCloudList=cloudEntries??cachedCloudList;
 const hasCloudLink=()=>online && (state.libraryLinked || state.syncedWatchlist);
 const entryUrl=new URL(location.href);
 const returningFromWatchlist=entryUrl.searchParams.get("sync")==="watchlist";
@@ -143,6 +148,7 @@ function syncWatchlist(replace=false,action) {
 }
 function acceptCloudList() {
   state.libraryLinked=true;
+  if (standalone) state.cachedCloudList=cloudEntries;
   save();
   renderList();
 }
@@ -233,7 +239,7 @@ async function loadListFund(code) {
   renderList();
 }
 function visibleListRows() {
-  const rows=cloudEntries===null ? state.list : cloudEntries.map(({code,favorite})=>({
+  const rows=displayedCloudList===null ? state.list : displayedCloudList.map(({code,favorite})=>({
     category:"unknown",...catalog.get(code),code,favorite,
   }));
   return rows.filter((entry)=>(!state.favorites || entry.favorite) && (!state.type || state.type===entry.category));
@@ -364,7 +370,7 @@ function renderList() {
   const estimateCodes = !selectedCode && (local || online) && active.some(([id])=>valuationLabels.has(id))
     ? items.filter(({fund})=>fund?.mode!=="synthetic").map(({row})=>row.code) : [];
   if (!items.length) {
-    const hasFunds=(cloudEntries??state.list).length>0;
+    const hasFunds=(displayedCloudList??state.list).length>0;
     const message = hasFunds && state.favorites && !state.type ? "在「全部基金」点 ☆，可加入自选。" :
       hasFunds ? "当前筛选下没有基金。" : "搜索并添加基金，或导入确认净值 JSON。";
     target.replaceChildren(tag("tr"));
@@ -431,7 +437,7 @@ function renderSearch(results, term) {
   for (const entry of results) {
     const row = tag("li");
     const add = tag("button","添加",{type:"button"});
-    add.disabled = (cloudEntries??state.list).some(({code})=>code===entry.code);
+    add.disabled = (displayedCloudList??state.list).some(({code})=>code===entry.code);
     if (add.disabled) add.textContent="已添加";
     add.addEventListener("click",async ()=>{
       if (hasCloudLink()) {
@@ -745,7 +751,7 @@ async function route({scrollToTop=true}={}) {
   navChart.clear();
   navMode="adjusted";
   if (!selectedCode) {
-    if (cloudEntries===null && hasCloudLink() && !watchlistSyncPending() && syncResult===undefined)
+    if (!standalone && cloudEntries===null && hasCloudLink() && !watchlistSyncPending() && syncResult===undefined)
       syncWatchlist(true);
     if (code) status("list-status","基金详情需要六位场外基金代码。",true);
     renderList();
@@ -886,6 +892,10 @@ if (loopback && !online) {
 }
 $("data-mode").textContent = online ? "按名称或六位代码搜索基金。" :
   local ? "本地模式可自动加载基金净值，也可导入数据包。" : "静态页面支持导入净值 JSON 或基金图表包。";
+if (cachedCloudList!==null) {
+  $("data-mode").textContent="显示上次同步的基金清单。";
+  syncLink.textContent="更新云端清单";
+}
 if (syncResult===undefined && returningFromWatchlist && !entryUrl.searchParams.has("fund"))
   syncWatchlist(true);
 await route();

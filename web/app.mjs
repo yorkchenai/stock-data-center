@@ -3,6 +3,7 @@ import { fetchHistory } from "./providers.mjs";
 import { STOCK_ANALYSIS_START } from "./engine.mjs";
 import { aggregatePeriods, fetchMinutes, hasFullMinuteSession, marketClock, minuteFreshness, nextMinuteRefresh } from "./timeframes.mjs";
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "./snapshot-client.mjs";
+import { initStockWatchlist } from "./stock-watchlist.mjs?v=1";
 
 const isPages = document.documentElement?.dataset?.mode === "pages";
 let calendarPromise;
@@ -521,6 +522,7 @@ function displayDataset(dataset) {
   const firstDate = dataset.rows[0].date;
   const lastDate = dataset.rows.at(-1).date;
   elements["loaded-range"].textContent = `载入范围 ${firstDate} — ${lastDate}`;
+  watchlist.updateQuote(dataset, name);
   for (const input of [elements["display-start"], elements["display-end"]]) {
     input.min = firstDate;
     input.max = lastDate;
@@ -921,6 +923,18 @@ elements["locate-form"].addEventListener("submit", (event) => {
     : `已定位 ${rowLabel(row)}，查看对应周期指标。`);
 });
 if (isPages) elements.demo.textContent = "查看存档样本";
+const watchlist = initStockWatchlist({
+  open(instrument) {
+    if (state.busy) return "行情正在加载，请稍候。";
+    const current = state.dataset?.instrument;
+    if (current && current.market === instrument.market && current.code === instrument.code &&
+        current.kind === instrument.kind) return;
+    if (!isPages && !state.dataset?.live_analysis) return "请打开在线行情页加载这个标的。";
+    elements.symbol.value = instrument.market + instrument.code;
+    elements.kind.value = instrument.kind;
+    elements["query-form"].requestSubmit();
+  },
+});
 const requestedPage=isPages?new URLSearchParams(location.search):null;
 const privateSymbol=Boolean(document.documentElement?.dataset?.analysisPath && requestedPage?.has("symbol"));
 if (requestedPage?.has("snapshot_id") || privateSymbol) {

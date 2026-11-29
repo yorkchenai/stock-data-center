@@ -21,6 +21,12 @@
   background: #29495d;
   color: #fff;
 }
+.section-nav .portfolio-entry {
+  margin-inline-start: 10px;
+  border: 1px solid #607f91;
+  color: #fff;
+  font-weight: 600;
+}
 @media (max-width: 640px) {
   .section-header {
     align-items: flex-start;
@@ -29,7 +35,13 @@
     padding: 13px 15px;
     gap: 9px;
   }
+  .section-nav {
+    width: 100%;
+  }
   .section-nav a {
-    padding: 7px 9px;
+    padding: 7px 8px;
+  }
+  .section-nav .portfolio-entry {
+    margin-inline-start: auto;
   }
 }

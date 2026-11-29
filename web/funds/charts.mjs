@@ -25,14 +25,14 @@ export function createDrawdownChart() {
       target.replaceChildren();
       chart = LC.createChart(target,{
         autoSize:true,
-        layout:{background:{color:"#fff"},textColor:"#536579",attributionLogo:true},
-        grid:{vertLines:{color:"#f1f4f8"},horzLines:{color:"#edf2f6"}},
-        timeScale:{borderColor:"#e3e9ef",rightOffset:1,minBarSpacing:0.01},
-        rightPriceScale:{borderColor:"#e3e9ef"},
+        layout:{background:{color:"#312638"},textColor:"#cbbdd1",attributionLogo:true},
+        grid:{vertLines:{color:"#44364e"},horzLines:{color:"#44364e"}},
+        timeScale:{borderColor:"#51415b",rightOffset:1,minBarSpacing:0.01},
+        rightPriceScale:{borderColor:"#51415b"},
         localization:{locale:"zh-CN",priceFormatter:percent},
       });
       line = chart.addSeries(LC.LineSeries,{
-        color:"#a65c61",lineWidth:2,priceLineVisible:false,lastValueVisible:false,
+        color:"#f49eaa",lineWidth:2,priceLineVisible:false,lastValueVisible:false,
       });
       chart.subscribeCrosshairMove(({time,seriesData})=>{
         const value = seriesData.get(line)?.value;

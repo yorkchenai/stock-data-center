@@ -5,9 +5,9 @@ const formatted = (value)=>value.toFixed(4);
 const signedPercent = new Intl.NumberFormat("zh-CN",{
   style:"percent",signDisplay:"exceptZero",minimumFractionDigits:2,maximumFractionDigits:2,
 }).format;
-const navColor = "#087e75";
-const returnColor = "#3f629f";
-const borderColor = "#e3e9ef";
+const navColor = "#e4bcf3";
+const returnColor = "#a6caff";
+const borderColor = "#51415b";
 
 export function createNavReturnChart({element, navReadout, returnReadout, navExtremes, returnExtremes, visibleRange, returnStatus}) {
   let chart, calendar, returns, returnMarkers, navLines = [];
@@ -40,8 +40,8 @@ export function createNavReturnChart({element, navReadout, returnReadout, navExt
     element.classList.remove("empty");
     element.replaceChildren();
     chart = LC.createChart(element,{
-      autoSize:true, layout:{background:{color:"#fff"},textColor:"#536579",attributionLogo:true},
-      grid:{vertLines:{color:"#f1f4f8"},horzLines:{color:"#edf2f6"}},
+      autoSize:true, layout:{background:{color:"#312638"},textColor:"#cbbdd1",attributionLogo:true},
+      grid:{vertLines:{color:"#44364e"},horzLines:{color:"#44364e"}},
       timeScale:{borderColor,rightOffset:1,minBarSpacing:0.01},
       leftPriceScale:{borderColor,minimumWidth:56,textColor:navColor},
       rightPriceScale:{borderColor,minimumWidth:74,textColor:returnColor},

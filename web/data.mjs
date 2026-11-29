@@ -1,6 +1,6 @@
 // Presentation adapters only. Consume canonical values from either engine.
-const rise = "#cb4551";
-const fall = "#168575";
+const rise = "#ff9ca3";
+const fall = "#93dfb5";
 export const COLORS = {
   rise,
   fall,
@@ -8,21 +8,21 @@ export const COLORS = {
   candleFall: fall + "99",
   histogramRise: "#d46673",
   histogramFall: "#3e9e90",
-  MA5: "#854000",
-  MA10: "#194587",
-  MA20: "#622b83",
-  MA60: "#044b46",
-  VOL5: "#632b00",
-  VOL10: "#15356b",
-  DIF: "#632b00",
-  DEA: "#15356b",
-  RSI6: "#bd7d10",
-  RSI12: "#4273bc",
-  RSI14: "#9a5fbc",
-  RSI24: "#168575",
-  ADX14: "#344765",
-  "+DI": "#cb4551",
-  "-DI": "#168575",
+  MA5: "#f4b678",
+  MA10: "#a6caff",
+  MA20: "#e1aff6",
+  MA60: "#90dbc9",
+  VOL5: "#ffc28c",
+  VOL10: "#a6caff",
+  DIF: "#ffc28c",
+  DEA: "#a6caff",
+  RSI6: "#f0c371",
+  RSI12: "#a6caff",
+  RSI14: "#dfb2f5",
+  RSI24: "#93dfb5",
+  ADX14: "#ebe0f7",
+  "+DI": "#ff9ca3",
+  "-DI": "#93dfb5",
 };
 export const PANELS = [
   { title: "价格与均线", fields: ["MA5", "MA10", "MA20", "MA60"], height: 340, lineWidth: 1.5 },
@@ -59,7 +59,7 @@ export function seriesData(rows) {
       low: row.low,
       close: row.close,
       ...(row.period_state === "forming" || row.period_state === "incomplete" ? {
-        color: row.close >= row.open ? "#fbe5e7" : "#d9eee8",
+        color: row.close >= row.open ? "#754759" : "#3b6359",
         borderColor: row.close >= row.open ? rise : fall,
         wickColor: row.close >= row.open ? rise : fall,
       } : {}),

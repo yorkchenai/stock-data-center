@@ -4,6 +4,7 @@ const hosts=["https://push2his.eastmoney.com","https://push2.eastmoney.com"];
 const marketDate=(now)=>new Date(now+8*3_600_000).toISOString().slice(0,10);
 const price=(value)=>Number.isFinite(Number(value)) && Number(value)>0 ? Number(value) : null;
 const identity=({market,code})=>`${market}.${code}`;
+const minuteFields={fields1:"f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13",fields2:"f51,f52,f53,f54,f55,f56,f57,f58"};
 
 async function vendorJSON(host,path,query,read) {
   const url=new URL(path,host);
@@ -41,22 +42,45 @@ async function quotesFor(ids,read,now) {
 
 async function daysFor(id,read,now) {
   const end=marketDate(now), start=marketDate(now-40*86_400_000);
-  for (const host of hosts) {
+  return Promise.any(hosts.map(async (host)=>{
     const payload=await vendorJSON(host,"/api/qt/stock/kline/get",{
       secid:id,fields1:"f1,f2,f3,f4,f5,f6",fields2:"f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
       klt:"101",fqt:"0",beg:start.replaceAll("-",""),end:end.replaceAll("-",""),lmt:"40",
-    },read).catch(()=>null);
+    },read);
     const row=payload?.data;
-    if (!row || identity(row)!==id || !Array.isArray(row.klines)) continue;
+    if (!row || identity(row)!==id || !Array.isArray(row.klines)) throw new Error("Index daily identity mismatch");
     const rows=new Map();
     for (const line of row.klines) {
       if (typeof line!=="string") continue;
       const [date,,raw]=line.split(","), close=price(raw);
       if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date>=start && date<=end && close!==null) rows.set(date,close);
     }
-    if (rows.size) return [...rows].sort(([a],[b])=>a.localeCompare(b)).slice(-25).map(([date,close])=>({date,close}));
+    if (rows.size<2) throw new Error("Index daily history unavailable");
+    return [...rows].sort(([a],[b])=>a.localeCompare(b)).slice(-25).map(([date,close])=>({date,close}));
+  })).catch(()=>[]);
+}
+
+async function minutesFor(id,read,now) {
+  const payload=await vendorJSON(hosts[0],"/api/qt/stock/trends2/get",{
+    secid:id,...minuteFields,ndays:"1",iscr:"0",iscca:"0",
+  },read).catch(()=>null);
+  const data=payload?.data, previousClose=price(data?.preClose);
+  if (!data || identity(data)!==id || previousClose===null || !Array.isArray(data.trends) || data.trends.length>300)
+    return null;
+  const points=new Map();
+  for (const line of data.trends) {
+    if (typeof line!=="string") continue;
+    const [stamp,,raw]=line.split(","), close=price(raw);
+    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(stamp) || close===null) continue;
+    const time=Date.parse(stamp.replace(" ","T")+":00+08:00");
+    if (time>=now-40*86_400_000 && time<=now+120_000) points.set(stamp,close);
   }
-  return [];
+  if (!points.size) return null;
+  const rows=[...points].sort(([a],[b])=>a.localeCompare(b));
+  const [stamp,close]=rows.at(-1);
+  const date=stamp.slice(0,10), time=stamp.slice(11);
+  const trend=rows.filter(([label])=>label.startsWith(date)).map(([,value])=>({close:value}));
+  return {date,time,close,previousClose,trend};
 }
 
 export async function fetchPublicIndexMarket(request,allowedOrigin,ctx,{read=fetch,now=Date.now()}={}) {
@@ -77,10 +101,11 @@ export async function fetchPublicIndexMarket(request,allowedOrigin,ctx,{read=fet
   const previous=await cache?.match(key).catch(()=>null);
   if (previous) return new Response(previous.body,{headers:{...headers,"Content-Type":"application/json"}});
   const values=symbols ? await quotesFor(symbols,read,now) : await daysFor(id,read,now);
-  if (!values.length) return send({status:"upstream_unavailable"},502);
-  const data=symbols ? {quotes:values} : {id,rows:values};
+  const intraday=!symbols && !values.length ? await minutesFor(id,read,now) : null;
+  if (!values.length && !intraday) return send({status:"upstream_unavailable"},502);
+  const data=symbols ? {quotes:values} : {id,rows:values,intraday};
   if (ctx?.waitUntil && cache && (!symbols || values.length===symbols.length)) {
-    const entry=Response.json(data,{headers:{"Cache-Control":`public, max-age=${symbols?15:300}`}});
+    const entry=Response.json(data,{headers:{"Cache-Control":`public, max-age=${symbols || intraday?15:300}`}});
     ctx.waitUntil(cache.put(key,entry).catch(()=>{}));
   }
   return send(data);

@@ -7,7 +7,6 @@ import { createNavReturnChart } from "./nav-chart.mjs?v=theme-1";
 import { fetchFund, fetchFundDirectory, readPageData } from "./providers.mjs";
 import { watchValuation } from "./valuation.mjs";
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "../snapshot-client.mjs";
-import { consumeWatchlistSync, startWatchlistSync, watchlistSyncPending } from "./watchlist-sync.mjs?v=theme-1";
 
 const $ = (id) => document.getElementById(id);
 function tag(name, text, attrs = {}) {
@@ -73,7 +72,6 @@ let returnPoints = [];
 const loopback = ["127.0.0.1","localhost","[::1]"].includes(location.hostname);
 const online = document.documentElement.dataset.mode==="pages";
 const privateApp = document.documentElement.dataset.portfolioApp==="true";
-const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 let pageConfig;
 function fetchPageConfig() {
   if (!pageConfig) {
@@ -100,18 +98,26 @@ let selectedCode = null;
 let rangeKey = "1y";
 let historyLimit = 60;
 
+let migratedList=false;
 function restore() {
   try {
     const raw = JSON.parse(localStorage.getItem(key) ?? "{}");
+    const byCode=new Map();
+    for (const row of Array.isArray(raw.list)?raw.list:[]) {
+      if (typeof row?.code==="string" && FUND_CODE.test(row.code)) byCode.set(row.code,row);
+    }
+    if (Array.isArray(raw.cachedCloudList)) {
+      migratedList=true;
+      for (const row of raw.cachedCloudList) {
+        if (typeof row?.code==="string" && FUND_CODE.test(row.code) && typeof row.favorite==="boolean" && !byCode.has(row.code))
+          byCode.set(row.code,{code:row.code,favorite:row.favorite,category:"unknown"});
+      }
+    }
     return {
-      list:Array.isArray(raw.list) ? raw.list.filter((v)=>typeof v?.code==="string" && FUND_CODE.test(v.code)) : [],
+      list:[...byCode.values()],
       hidden:Array.isArray(raw.hidden) ? raw.hidden : [],
       favorites:raw.favorites===true,
       pinLatest:raw.pinLatest===true,
-      syncedWatchlist:raw.syncedWatchlist===true,
-      libraryLinked:raw.libraryLinked===true,
-      cachedCloudList:Array.isArray(raw.cachedCloudList) ? raw.cachedCloudList.filter((v)=>typeof v?.code==="string" &&
-        FUND_CODE.test(v.code) && typeof v.favorite==="boolean") : null,
       type:Object.hasOwn(FUND_CATEGORIES,raw.type) ? raw.type : "",
       sort:columns.some(([id])=>id===raw.sort && id!=="actions") ? raw.sort : "name",
       descending:raw.descending===true,
@@ -129,91 +135,7 @@ function save() {
   catch { status("list-status","当前浏览器无法保存列表设置，本次会话仍可使用。",true); }
 }
 
-const syncLink=$("sync-watchlist");
-const syncResult=consumeWatchlistSync();
-let cloudEntries=syncResult?.entries??null;
-const cachedCloudList=!privateApp && standalone && online && cloudEntries===null ? state.cachedCloudList??null : null;
-const displayedCloudList=()=>cloudEntries??cachedCloudList;
-const hasCloudLink=()=>online && (state.libraryLinked || state.syncedWatchlist);
-let privateListRequest;
-let privateListLoginRequired=false;
-const entryUrl=new URL(location.href);
-const returningFromWatchlist=entryUrl.searchParams.get("sync")==="watchlist";
-if (returningFromWatchlist) {
-  entryUrl.searchParams.delete("sync");
-  history.replaceState(history.state,"",entryUrl);
-}
-function syncWatchlist(replace=false,action) {
-  if (privateApp) {void refreshPrivateList(action);return true;}
-  const edit=action?{token:syncResult?.token,action}:undefined;
-  if (syncLink && startWatchlistSync(syncLink.href,replace,edit)) return true;
-  status("list-status","暂时无法连接云端清单，请重试。",true);
-  return false;
-}
-async function accessPrivateList(action) {
-  const response=await fetch("/api/fund-list",{
-    cache:"no-store",signal:AbortSignal.timeout(10_000),
-    ...(action?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(action)}:{}),
-  });
-  if (response.status===401) {
-    privateListLoginRequired=true;
-    cloudEntries=null;
-    state.libraryLinked=false;
-    save();
-    return null;
-  }
-  if (!response.ok) throw new Error(response.status===409?"基金清单已达到上限。":"暂时无法读取云端清单，请重试。");
-  return response.json();
-}
-function refreshPrivateList(action) {
-  if (!action && privateListRequest) return privateListRequest;
-  const previous=privateListRequest;
-  const request=(async()=>{
-    await previous;
-    try {
-      if (action && !await accessPrivateList(action)) return;
-      const data=await accessPrivateList();
-      if (!data) return;
-      if (!Array.isArray(data.entries) || !data.entries.every(({code,favorite})=>FUND_CODE.test(code) && typeof favorite==="boolean"))
-        throw new Error("云端清单资料无效，请重试。");
-      cloudEntries=data.entries;
-      privateListLoginRequired=false;
-      state.libraryLinked=true;
-      save();
-      if (action) status("list-status","云端清单已更新。");
-      if (cloudEntries.length) void fetchFundDirectory().then((entries)=>{
-        for (const {code} of cloudEntries??[]) if (entries.has(code) && !loaded.has(code)) catalog.set(code,entries.get(code));
-        if (!selectedCode) renderList();
-      }).catch(()=>{});
-    } catch (error) {
-      status("list-status",error.message,true);
-    } finally {
-      if (privateListRequest===request) privateListRequest=null;
-      if (!selectedCode) renderList();
-    }
-  })();
-  privateListRequest=request;
-  return request;
-}
-function acceptCloudList() {
-  state.libraryLinked=true;
-  if (standalone) state.cachedCloudList=cloudEntries;
-  save();
-  renderList();
-}
-const conflictDialog=$("fund-list-conflict");
-const localEntries=()=>[...new Map(state.list.map(({code,favorite})=>[code,{code,favorite:Boolean(favorite)}])).values()];
-function showCloudList() {
-  const cloud=new Map(cloudEntries.map(({code,favorite})=>[code,favorite]));
-  const merged=syncResult.action==="merge" && !syncResult.error;
-  const hasConflict=!merged && !state.libraryLinked && localEntries().some(({code,favorite})=>cloud.get(code)!==favorite);
-  if (hasConflict) {
-    $("fund-list-conflict-status").textContent=syncResult.error??"";
-    conflictDialog.showModal();
-  }
-  else acceptCloudList();
-  if (syncResult.error) status("list-status",syncResult.error,true);
-}
+if (migratedList) save();
 
 function recordFund(fund) {
   const record = {code:fund.code,name:fund.name,category:fund.category};
@@ -288,11 +210,7 @@ async function loadListFund(code) {
   renderList();
 }
 function visibleListRows() {
-  const entries=displayedCloudList();
-  const rows=entries===null ? state.list : entries.map(({code,favorite})=>({
-    category:"unknown",...catalog.get(code),code,favorite,
-  }));
-  return rows.filter((entry)=>(!state.favorites || entry.favorite) && (!state.type || state.type===entry.category));
+  return state.list.filter((entry)=>(!state.favorites || entry.favorite) && (!state.type || state.type===entry.category));
 }
 function refreshList() {
   if (selectedCode || listRefresh || !(local || online)) return;
@@ -373,13 +291,6 @@ function visibleColumns() {
 function renderList() {
   const active = visibleColumns();
   $("fund-table").classList.toggle("pin-latest",pinLatest.checked && active.at(-1)?.[0]==="latest-change");
-  if (syncLink) {
-    syncLink.hidden=!online || (!privateApp && cloudEntries!==null);
-    if (privateApp) {
-      syncLink.href=cloudEntries===null ? "/watchlist/?return=market" : "/watchlist/";
-      syncLink.textContent=cloudEntries===null ? "连接云端清单" : "管理云端清单";
-    }
-  }
   $("show-all").setAttribute("aria-pressed",String(!state.favorites));
   $("show-favorites").setAttribute("aria-pressed",String(state.favorites));
   const header = tag("tr");
@@ -406,7 +317,7 @@ function renderList() {
   const rows = visibleListRows();
   const refresh = $("refresh-fund-list");
   refresh.hidden = !(local || online);
-  refresh.disabled = Boolean(listRefresh) || (!hasCloudLink() && !rows.some(({code})=>loaded.get(code)?.mode!=="synthetic"));
+  refresh.disabled = Boolean(listRefresh) || !rows.some(({code})=>loaded.get(code)?.mode!=="synthetic");
   refresh.textContent = listRefresh ? "刷新中…" : "刷新数据";
   loadVisibleListFunds(rows);
   const items = rows.map((row)=>{
@@ -426,10 +337,9 @@ function renderList() {
   const estimateCodes = !selectedCode && (local || online) && active.some(([id])=>valuationLabels.has(id))
     ? items.filter(({fund})=>fund?.mode!=="synthetic").map(({row})=>row.code) : [];
   if (!items.length) {
-    const hasFunds=(displayedCloudList()??state.list).length>0;
+    const hasFunds=state.list.length>0;
     const message = hasFunds && state.favorites && !state.type ? "在「全部基金」点 ☆，可加入自选。" :
-      hasFunds ? "当前筛选下没有基金。" : privateApp && privateListRequest ? "正在读取云端清单…" :
-      privateApp && privateListLoginRequired ? "登录后可查看云端的全部基金和自选基金。" : "搜索并添加基金，或导入确认净值 JSON。";
+      hasFunds ? "当前筛选下没有基金。" : "搜索并添加基金，或导入确认净值 JSON。";
     target.replaceChildren(tag("tr"));
     target.firstChild.append(tag("td",message,{colspan:active.length,class:"empty-cell"}));
     if (!selectedCode) valuation.select(estimateCodes);
@@ -447,8 +357,6 @@ function renderList() {
         const star = tag("button",row.favorite ? "★" : "☆",{class:"fund-star",
           "aria-label":`${row.favorite ? "取消自选" : "加入自选"} ${row.code}`,"aria-pressed":String(Boolean(row.favorite))});
         star.addEventListener("click",()=>{
-          if (cloudEntries!==null) {syncWatchlist(true,{kind:"favorite",code:row.code,favorite:!row.favorite});return;}
-          if (hasCloudLink()) {syncWatchlist(true);return;}
           row.favorite=!row.favorite;save();renderList();
         });
         const identity=tag("div");
@@ -459,8 +367,6 @@ function renderList() {
       } else if (id==="actions") {
         const remove = tag("button","移除",{"aria-label":`移除 ${row.code}`});
         remove.addEventListener("click",()=>{
-          if (cloudEntries!==null) {syncWatchlist(true,{kind:"remove",code:row.code});return;}
-          if (hasCloudLink()) {syncWatchlist(true);return;}
           state.list=state.list.filter((entry)=>entry.code!==row.code);save();renderList();
         });
         td.append(remove);
@@ -494,19 +400,9 @@ function renderSearch(results, term) {
   for (const entry of results) {
     const row = tag("li");
     const add = tag("button","添加",{type:"button"});
-    add.disabled = (displayedCloudList()??state.list).some(({code})=>code===entry.code);
+    add.disabled = state.list.some(({code})=>code===entry.code);
     if (add.disabled) add.textContent="已添加";
     add.addEventListener("click",async ()=>{
-      if (hasCloudLink()) {
-        if (cloudEntries!==null) {
-          state.favorites=false;state.type="";$("type-filter").value="";save();
-          if (privateApp) {
-            await refreshPrivateList({kind:"add",code:entry.code});
-            if (cloudEntries?.some(({code})=>code===entry.code)) {add.disabled=true;add.textContent="已添加";}
-          } else syncWatchlist(true,{kind:"add",code:entry.code});
-        } else syncWatchlist(true);
-        return;
-      }
       addFund(entry);
       add.disabled=true;
       add.textContent="已添加";
@@ -517,9 +413,7 @@ function renderSearch(results, term) {
       else status("list-status",`已添加 ${entry.code}。`);
     });
     const label=`${entry.name ?? "待核实名称"} · ${entry.code} · ${describe(entry.category)}`;
-    const name=hasCloudLink()?tag("a",label,{href:url(entry.code)}):tag("span",label);
-    if (hasCloudLink()) name.addEventListener("click",navigateLink);
-    row.append(name,add);
+    row.append(tag("span",label),add);
     list.append(row);
   }
   $("search-result").replaceChildren(list);
@@ -811,8 +705,6 @@ async function route({scrollToTop=true}={}) {
   navChart.clear();
   navMode="adjusted";
   if (!selectedCode) {
-    if (!privateApp && !standalone && cloudEntries===null && hasCloudLink() && !watchlistSyncPending() && syncResult===undefined)
-      syncWatchlist(true);
     if (code) status("list-status","基金详情需要六位场外基金代码。",true);
     renderList();
     return;
@@ -836,7 +728,7 @@ async function route({scrollToTop=true}={}) {
     try {
       const fund = await loadFund(current,pinned);
       if (version!==routeNumber) return;
-      if (online && !hasCloudLink()) addFund(catalog.get(current));
+      if (online) addFund(catalog.get(current));
       status("detail-status","");
       syncButtons();
       renderIdentity(current,fund);
@@ -881,14 +773,6 @@ pinLatest.addEventListener("change",()=>{
 $("type-filter").addEventListener("change",()=>{state.type=$("type-filter").value;save();renderList();});
 $("show-all").addEventListener("click",()=>{state.favorites=false;save();renderList();});
 $("show-favorites").addEventListener("click",()=>{state.favorites=true;save();renderList();});
-conflictDialog.addEventListener("cancel",(event)=>event.preventDefault());
-$("use-cloud-list").addEventListener("click",()=>{conflictDialog.close();acceptCloudList();});
-$("merge-fund-lists").addEventListener("click",()=>syncWatchlist(true,{kind:"merge",entries:localEntries()}));
-syncLink?.addEventListener("click",(event)=>{
-  if (privateApp) return;
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  if (syncWatchlist()) event.preventDefault();
-});
 for (const [id,label] of optionalColumns) {
   const check = tag("input",null,{type:"checkbox"});
   check.checked=!state.hidden.includes(id);
@@ -905,7 +789,7 @@ $("fund-search").addEventListener("submit",async (event)=>{
   event.preventDefault();
   const number = ++searchNumber;
   const term = $("search-term").value.trim();
-  if (online && FUND_CODE.test(term) && !hasCloudLink()) {
+  if (online && FUND_CODE.test(term)) {
     history.pushState(null,"",url(term));
     await route();
     return;
@@ -928,10 +812,7 @@ $("fund-search").addEventListener("submit",async (event)=>{
 });
 $("list-import").addEventListener("change",importFiles);
 $("detail-import").addEventListener("change",importFiles);
-$("refresh-fund-list").addEventListener("click",()=>{
-  if (privateApp) {void refreshPrivateList().then(refreshList);return;}
-  if (!hasCloudLink() || !syncWatchlist(true)) refreshList();
-});
+$("refresh-fund-list").addEventListener("click",refreshList);
 $("back-to-funds").addEventListener("click",navigateLink);
 window.addEventListener("popstate",()=>void route());
 $("valuation-refresh").addEventListener("click",valuation.refresh);
@@ -952,22 +833,6 @@ if (loopback && !online) {
   try {local=(await readApi("/status")).local===true;}
   catch {local=false;}
 }
-$("data-mode").textContent = online ? "按名称、代码或拼音首字母搜索基金。" :
+$("data-mode").textContent = online ? "按名称、代码或拼音首字母搜索基金。自选保存在当前浏览器或网页 App。" :
   local ? "本地模式可自动加载基金净值，也可导入数据包。" : "静态页面支持导入净值 JSON 或基金图表包。";
-$("standalone-portfolio-entry").hidden=privateApp || !standalone || !online;
-if (cachedCloudList!==null) {
-  $("data-mode").textContent="显示上次同步的基金清单。";
-  syncLink.textContent="更新云端清单";
-}
-if (privateApp) {
-  void refreshPrivateList();
-  window.addEventListener("pageshow",(event)=>{if (event.persisted) void refreshPrivateList();});
-  document.addEventListener("visibilitychange",()=>{if (!document.hidden) void refreshPrivateList();});
-} else if (syncResult===undefined && returningFromWatchlist && !entryUrl.searchParams.has("fund"))
-  syncWatchlist(true);
 await route();
-if (syncResult===null) status("list-status","同步已失效，请重新点「连接云端清单」。",true);
-if (!privateApp && cloudEntries!==null) {
-  showCloudList();
-  if (Number.isFinite(syncResult.scrollY)) window.scrollTo(0,syncResult.scrollY);
-}

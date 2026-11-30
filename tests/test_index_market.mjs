@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchPublicIndexMarket } from "../worker/snapshots/index-market.mjs";
-import { fetchMarketQuotes, fetchRelayIndexDays } from "../web/funds/market-quotes.mjs";
+import { fetchMarketQuotes, fetchRelayIndexHistory } from "../web/funds/market-quotes.mjs";
 
 const origin="https://yorkchenai.github.io";
 const relay="https://relay.example";
@@ -43,5 +43,17 @@ test("renders a valid relayed index quote and history even when the browser cann
   };
   const result=await fetchMarketQuotes(["90.BK1036","2.931865"],now,read,relay);
   assert.deepEqual([...result],[["90.BK1036",{close:111,previousClose:100,asOf:now,date:"2026-11-30",time:"13:13"}]]);
-  assert.deepEqual(await fetchRelayIndexDays(relay,"90.BK1036",read),[{date:"2026-11-27",close:100}]);
+  assert.deepEqual(await fetchRelayIndexHistory(relay,"90.BK1036",read),{
+    rows:[{date:"2026-11-27",close:100}],intraday:null,source:"东方财富",
+  });
+});
+
+test("provides real intraday points when the vendor cannot provide daily history",async()=>{
+  const id="90.BK1036";
+  const read=async(url)=>url.pathname.endsWith("/trends2/get") ? Response.json({data:{
+    market:90,code:"BK1036",preClose:100,trends:["2026-11-30 13:11,108,109","2026-11-30 13:12,109,110"],
+  }}) : new Response(null,{status:503});
+  const value=await fetchRelayIndexHistory(relay,id,(url)=>fetchPublicIndexMarket(new Request(url,{headers}),origin,null,{now,read}));
+  assert.deepEqual(value.intraday,{date:"2026-11-30",time:"13:12",close:110,previousClose:100,trend:[{close:109},{close:110}]});
+  assert.deepEqual(value.rows,[]);
 });

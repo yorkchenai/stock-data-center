@@ -13,12 +13,18 @@ async function relayData(origin,query,read) {
   return response.json();
 }
 
-export async function fetchRelayIndexDays(origin,id,read=fetch) {
+export async function fetchRelayIndexHistory(origin,id,read=fetch) {
   const data=await relayData(origin,{id},read);
-  if (data?.id!==id || !Array.isArray(data.rows) || !data.rows.length || data.rows.length>25 ||
+  if (data?.id!==id || !Array.isArray(data.rows) || data.rows.length>25 ||
       !data.rows.every((row,i)=>/^\d{4}-\d{2}-\d{2}$/.test(row?.date) && row.close>0 &&
         Number.isFinite(row.close) && (!i || row.date>data.rows[i-1].date))) throw new Error("指数日线缺失");
-  return data.rows;
+  const minute=data.intraday;
+  const intraday=minute && /^\d{4}-\d{2}-\d{2}$/.test(minute.date) && /^\d{2}:\d{2}$/.test(minute.time) &&
+    Number.isFinite(minute.close) && minute.close>0 && Number.isFinite(minute.previousClose) && minute.previousClose>0 &&
+    Array.isArray(minute.trend) && minute.trend.length<=300 &&
+    minute.trend.every((row)=>Number.isFinite(row?.close) && row.close>0) ? minute : null;
+  if (!data.rows.length && !intraday) throw new Error("指数走势缺失");
+  return {rows:data.rows,intraday,source:"东方财富"};
 }
 
 function quote(row,requested,now) {

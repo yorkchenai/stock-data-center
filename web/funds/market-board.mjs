@@ -2,9 +2,10 @@ import { validDate } from "../engine.mjs";
 import { eastmoneyURL, fetchTencent } from "../providers.mjs";
 import { marketClock } from "../timeframes.mjs";
 import { shanghaiToday } from "./data.mjs";
-import { fetchMarketQuotes, fetchRelayIndexDays } from "./market-quotes.mjs";
+import { fetchMarketQuotes, fetchRelayIndexHistory } from "./market-quotes.mjs?v=index-relay-2";
 
-const relayOrigin=document.documentElement.dataset.analysisOrigin;
+const {analysisOrigin,portfolioApp}=document.documentElement.dataset;
+const relayOrigin=portfolioApp==="true" ? location.origin : analysisOrigin;
 
 const common = [
   ["1.000001", "上证指数"], ["0.399001", "深证成指"],
@@ -57,8 +58,8 @@ async function readJSON(url) {
 
 async function loadIndex(id) {
   if (relayOrigin) {
-    const rows=await fetchRelayIndexDays(relayOrigin,id).catch(()=>null);
-    if (rows) return {rows,source:"东方财富"};
+    const history=await fetchRelayIndexHistory(relayOrigin,id).catch(()=>null);
+    if (history) return history;
   }
   const [market, code] = id.split(".");
   const instrument = {market:market==="1" ? "sh" : "sz",code,kind:"index"};
@@ -119,7 +120,9 @@ function renderQuote(element,id) {
   const quote = quotes.get(id);
   const rows = quote?.rows??[];
   const daily = rows.at(-1), intraday = liveQuotes.get(id);
-  const live = intraday && (!daily || intraday.date>=daily.date) ? intraday : null;
+  const minute = quote?.intraday;
+  const newest = intraday && (!minute || intraday.date+intraday.time>=minute.date+minute.time) ? intraday : minute;
+  const live = newest && (!daily || newest.date>=daily.date) ? newest : null;
   const latest = live??daily;
   if (!latest) {
     element.replaceChildren(node("p",quote===null || failedQuotes.has(id)?"行情暂不可用":"载入中…","fund-note"));
@@ -130,13 +133,19 @@ function renderQuote(element,id) {
   if (reference>0) {
     const change = latest.close-reference;
     const tone = change>0 ? "fund-positive" : change<0 ? "fund-negative" : "";
-    const curve = live ? [...rows.filter(({date})=>date<live.date),live] : rows;
+    const minuteCurve = minute?.trend.length>1 && minute.date===latest.date;
+    const curve = minuteCurve ? [...minute.trend.slice(0,-1),latest] :
+      live ? [...rows.filter(({date})=>date<live.date),live].slice(-16) : rows.slice(-16);
     element.append(node("p",signed.format(change)+" · "+signed.format(100*change/reference)+"%",tone));
-    if (curve.length>1) element.append(trend(curve.slice(-16),change>=0));
+    if (curve.length>1) {
+      const canvas=trend(curve,change>=0);
+      canvas.title=minuteCurve ? "最近交易日分时走势" : "近期日线走势";
+      element.append(canvas);
+    }
   }
   const clock = marketClock(calendar);
   const delayed = failedQuotes.has(id) || clock.dataDate>latest.date ||
-    (clock.phase==="trading" && (!live || Date.now()-live.asOf>180_000));
+    (clock.phase==="trading" && (!live || Date.now()-(live.asOf??Date.parse(`${live.date}T${live.time}:00+08:00`))>180_000));
   const timestamp = live ? `${live.date} ${live.time} · 东方财富` : `${daily.date} · ${quote.source}日线`;
   element.append(node("small",timestamp+(delayed?" · 待更新":"")));
 }

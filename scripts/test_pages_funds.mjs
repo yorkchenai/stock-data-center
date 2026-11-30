@@ -712,34 +712,36 @@ try {
 
   const homeScreen = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await homeScreen.addInitScript(() => {
-    Object.defineProperty(navigator, "standalone", {value:true});
-    const key = "stock-data-center.off-market-funds.v1";
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({libraryLinked:true}));
+    Object.defineProperty(navigator,"standalone",{value:true});
+    const key="stock-data-center.off-market-funds.v1";
+    if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify({
+      libraryLinked:true,
+      list:[{code:"018993",name:"本机基金",category:"mixed",favorite:true}],
+      cachedCloudList:[{code:"018993",favorite:false},{code:"014194",favorite:false}],
+    }));
   });
-  let signInNavigations = 0;
-  await homeScreen.route(/^https:\/\//, (route) => {
-    const url = new URL(route.request().url());
-    if (url.hostname !== "sdc-fund-portfolio.finalnoodle2.chatgpt.site") return route.abort();
-    signInNavigations++;
-    const nonce = url.pathname.split("/").at(-2);
-    const snapshot = {rows:["0189931","0141940"],token:"01234567-89ab-cdef-0123-456789abcdef"};
-    return route.fulfill({status:302,headers:{location:origin+"funds.html#sdc-fund-list="+nonce+"."+encodeURIComponent(JSON.stringify(snapshot))}});
+  let cloudRequests=0;
+  await homeScreen.route(/^https:\/\//,(route)=>{
+    if (new URL(route.request().url()).hostname==="sdc-fund-portfolio.finalnoodle2.chatgpt.site") cloudRequests++;
+    return route.abort();
   });
-  const shortcut = await homeScreen.newPage();
+  const shortcut=await homeScreen.newPage();
   await shortcut.goto(origin+"funds.html");
-  await shortcut.getByRole("link",{name:"连接云端清单"}).waitFor();
-  assert.equal(signInNavigations,0);
-  await shortcut.getByRole("link",{name:"连接云端清单"}).click();
-  await shortcut.locator('tr[data-fund-code="018993"]').waitFor();
-  assert.equal(signInNavigations,1);
-  await shortcut.reload();
-  await shortcut.getByRole("link",{name:"更新云端清单"}).waitFor();
-  assert.equal(await shortcut.locator("tr[data-fund-code]").count(),2);
+  assert.equal(await shortcut.locator('tr[data-fund-code]').count(),2);
+  assert.equal(await shortcut.getByText("连接云端清单",{exact:true}).count(),0);
   await shortcut.getByRole("button",{name:"自选基金",exact:true}).click();
-  assert.equal(await shortcut.locator("tr[data-fund-code]").count(),1);
-  assert.equal(signInNavigations,1);
+  assert.equal(await shortcut.locator('tr[data-fund-code="018993"]').count(),1);
+  assert.equal(await shortcut.locator('tr[data-fund-code="014194"]').count(),0);
+  await shortcut.getByRole("button",{name:"全部基金",exact:true}).click();
+  await shortcut.getByRole("button",{name:"加入自选 014194",exact:true}).click();
+  await shortcut.reload();
+  await shortcut.getByRole("button",{name:"自选基金",exact:true}).click();
+  assert.equal(await shortcut.locator('tr[data-fund-code]').count(),2);
+  const localState=await shortcut.evaluate(()=>JSON.parse(localStorage.getItem("stock-data-center.off-market-funds.v1")));
+  assert.equal(Object.hasOwn(localState,"cachedCloudList"),false);
+  assert.equal(cloudRequests,0);
   await homeScreen.close();
-  report.homeScreenCloudList = {opensWithoutSignIn:true, explicitSync:true, retainsLastSyncedList:true};
+  report.homeScreenLocalList={localFavoritesPersist:true,migratesLocalCache:true,cloudRequests};
 } finally {
   await browser.close();
   await new Promise((resolve)=>server.close(resolve));

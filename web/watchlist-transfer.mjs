@@ -1,4 +1,6 @@
 import { FUND_CATEGORIES, FUND_CODE } from "./funds/data.mjs";
+import { defaultMarketIndexes, marketIndexStorageKey, marketIndexesChanged,
+  readStoredMarketIndexes, validMarketIndex } from "./funds/market-index-selection.mjs";
 
 export const stockWatchlistKey = "stock-data-center.stock-watchlist.v1";
 export const fundWatchlistKey = "stock-data-center.off-market-funds.v1";
@@ -40,21 +42,24 @@ function fundRecord({code,name,category,favorite}) {
 
 function localWatchlists(storage) {
   const stockRaw = storage.getItem(stockWatchlistKey);
-  const funds = JSON.parse(storage.getItem(fundWatchlistKey) ?? "{}");
-  return {stockRaw,stocks:stockWatchlistRows(JSON.parse(stockRaw ?? "[]")),funds};
+  const fundRaw = storage.getItem(fundWatchlistKey);
+  return {stockRaw,fundRaw,stocks:stockWatchlistRows(JSON.parse(stockRaw ?? "[]")),funds:JSON.parse(fundRaw ?? "{}")};
 }
 
 export function exportWatchlists(storage) {
   const {stocks,funds} = localWatchlists(storage);
-  return {kind,version:1,stocks:stocks.map(stockRecord),funds:fundWatchlistRows(funds).map(fundRecord)};
+  const indexes = readStoredMarketIndexes(storage.getItem(marketIndexStorageKey)) ?? defaultMarketIndexes();
+  return {kind,version:1,stocks:stocks.map(stockRecord),funds:fundWatchlistRows(funds).map(fundRecord),indexes};
 }
 
 export function importWatchlists(backup, storage) {
+  const importedIndexes = backup?.indexes;
   if (backup?.kind!==kind || backup.version!==1 || !Array.isArray(backup.stocks) || !Array.isArray(backup.funds) ||
-      !backup.stocks.every(validStock) || !backup.funds.every((row)=>validFund(row) && typeof row.favorite==="boolean")) {
+      !backup.stocks.every(validStock) || !backup.funds.every((row)=>validFund(row) && typeof row.favorite==="boolean") ||
+      (importedIndexes!==undefined && (!Array.isArray(importedIndexes) || !importedIndexes.every(validMarketIndex)))) {
     throw new Error("请选择从行情研究室导出的自选清单。");
   }
-  const {stockRaw,stocks,funds} = localWatchlists(storage);
+  const {stockRaw,fundRaw,stocks,funds} = localWatchlists(storage);
   const stockList = new Map(stocks.map((row)=>[stockWatchlistId(row),row]));
   for (const entry of backup.stocks.map(stockRecord)) {
     const id = stockWatchlistId(entry), old = stockList.get(id);
@@ -69,17 +74,37 @@ export function importWatchlists(backup, storage) {
       favorite:old.favorite===true || entry.favorite} : entry);
   }
   const {cachedCloudList,...settings} = funds ?? {};
-  const nextStocks = JSON.stringify([...stockList.values()]);
-  const nextFunds = JSON.stringify({...settings,list:[...fundList.values()]});
-  storage.setItem(stockWatchlistKey,nextStocks);
+  const changes = [
+    [stockWatchlistKey,stockRaw,JSON.stringify([...stockList.values()])],
+    [fundWatchlistKey,fundRaw,JSON.stringify({...settings,list:[...fundList.values()]})],
+  ];
+  let indexCount = null;
+  if (importedIndexes!==undefined) {
+    const indexRaw = storage.getItem(marketIndexStorageKey);
+    const savedIndexes = readStoredMarketIndexes(indexRaw) ?? [];
+    const indexList = new Map(savedIndexes.map((entry)=>[entry.id,entry]));
+    for (const {id,name} of importedIndexes) {
+      if (!indexList.has(id)) indexList.set(id,{id,name:text(name)});
+    }
+    changes.push([marketIndexStorageKey,indexRaw,JSON.stringify([...indexList.values()])]);
+    indexCount = indexList.size;
+  }
+  const saved = [];
   try {
-    storage.setItem(fundWatchlistKey,nextFunds);
+    for (const [key,before,after] of changes) {
+      if (before===after) continue;
+      storage.setItem(key,after);
+      saved.push([key,before]);
+    }
   } catch (error) {
-    if (stockRaw===null) storage.removeItem(stockWatchlistKey);
-    else storage.setItem(stockWatchlistKey,stockRaw);
+    for (const [key,before] of saved.reverse()) {
+      if (before===null) storage.removeItem(key);
+      else storage.setItem(key,before);
+    }
     throw error;
   }
-  return {stocks:stockList.size,favorites:[...fundList.values()].filter((row)=>row.favorite).length,funds:fundList.size};
+  return {stocks:stockList.size,favorites:[...fundList.values()].filter((row)=>row.favorite).length,
+    funds:fundList.size,indexes:indexCount};
 }
 
 export function initWatchlistTransfer(refresh) {
@@ -89,7 +114,7 @@ export function initWatchlistTransfer(refresh) {
   panel.querySelector("button").addEventListener("click", () => {
     try {
       const backup = exportWatchlists(localStorage);
-      if (!backup.stocks.length && !backup.funds.length) {
+      if (!backup.stocks.length && !backup.funds.length && !backup.indexes.length) {
         status.textContent = "这个窗口还没有清单。请在能看到原自选的网页导出。";
         return;
       }
@@ -130,6 +155,8 @@ export function initWatchlistTransfer(refresh) {
       return;
     }
     refresh();
-    status.textContent = `合并完成。现有 ${counts.stocks} 个自选股或指数、${counts.favorites} 只自选基金，共 ${counts.funds} 只基金。`;
+    if (counts.indexes!==null) window.dispatchEvent(new Event(marketIndexesChanged));
+    const indexes = counts.indexes===null ? "" : `大盘与行业指数共 ${counts.indexes} 个。`;
+    status.textContent = `合并完成。现有 ${counts.stocks} 个自选股或指数、${counts.favorites} 只自选基金，共 ${counts.funds} 只基金。${indexes}`;
   });
 }

@@ -7,7 +7,7 @@ import { createNavReturnChart } from "./nav-chart.mjs?v=theme-1";
 import { fetchFund, fetchFundDirectory, readPageData } from "./providers.mjs";
 import { watchValuation } from "./valuation.mjs";
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "../snapshot-client.mjs";
-import { fundWatchlistKey as key, fundWatchlistRows, initWatchlistTransfer } from "../watchlist-transfer.mjs?v=1";
+import { fundWatchlistKey as key, fundWatchlistRows, initWatchlistTransfer } from "../watchlist-transfer.mjs?v=2";
 
 const $ = (id) => document.getElementById(id);
 function tag(name, text, attrs = {}) {

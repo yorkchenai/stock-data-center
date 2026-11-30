@@ -1,5 +1,5 @@
 import { resolveSymbol } from "./engine.mjs";
-import { initWatchlistTransfer, stockWatchlistKey as storageKey, stockWatchlistId as instrumentKey, stockWatchlistRows } from "./watchlist-transfer.mjs?v=1";
+import { initWatchlistTransfer, stockWatchlistKey as storageKey, stockWatchlistId as instrumentKey, stockWatchlistRows } from "./watchlist-transfer.mjs?v=2";
 
 const priceFormat = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const changeFormat = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2, minimumFractionDigits: 2, signDisplay: "exceptZero" });

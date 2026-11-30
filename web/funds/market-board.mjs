@@ -3,19 +3,12 @@ import { eastmoneyURL, fetchTencent } from "../providers.mjs";
 import { marketClock } from "../timeframes.mjs";
 import { shanghaiToday } from "./data.mjs";
 import { eastmoneyIndexHosts, fetchMarketQuotes, fetchRelayIndexHistory, readIndexSnapshot } from "./market-quotes.mjs?v=index-relay-3";
+import { commonIndexes as common, defaultMarketIndexes, marketIndexStorageKey as storageKey,
+  marketIndexesChanged, readStoredMarketIndexes, visibleIndexCount as limit } from "./market-index-selection.mjs";
 
 const {analysisOrigin,portfolioApp}=document.documentElement.dataset;
 const relayOrigin=portfolioApp==="true" ? location.origin : analysisOrigin;
 
-const common = [
-  ["1.000001", "上证指数"], ["0.399001", "深证成指"],
-  ["0.399006", "创业板指"], ["1.000688", "科创50"],
-  ["1.000016", "上证50"], ["1.000300", "沪深300"],
-  ["1.000905", "中证500"], ["1.000852", "中证1000"],
-].map(([id, name]) => ({id, name}));
-const limit = 4;
-const storageKey = "stock-data-center.market-indexes.v1";
-const indexId = /^(?:[012]|90)\.[A-Z0-9]{4,12}$/;
 const price = new Intl.NumberFormat("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const signed = new Intl.NumberFormat("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:"exceptZero"});
 const $ = (id) => document.getElementById(id);
@@ -32,22 +25,9 @@ let directory, expanded = false, searchVersion = 0;
 
 function selectedIndexes() {
   try {
-    const value = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(value)) {
-      const entries = new Map();
-      for (const entry of value) {
-        const item = typeof entry === "string"
-          ? common.find(({id}) => id === entry.replace(/^sh/, "1.").replace(/^sz/, "0."))
-          : entry;
-        if (typeof item?.id === "string" && indexId.test(item.id) &&
-            typeof item?.name === "string" && item.name.trim() && !entries.has(item.id)) {
-          entries.set(item.id, {id:item.id, name:item.name});
-        }
-      }
-      return [...entries.values()];
-    }
+    return readStoredMarketIndexes(localStorage.getItem(storageKey)) ?? defaultMarketIndexes();
   } catch {}
-  return common.slice(0,limit);
+  return defaultMarketIndexes();
 }
 let selected = selectedIndexes();
 
@@ -365,7 +345,16 @@ observation.observe(list,{attributes:true,attributeFilter:["hidden"]});
 observation.observe(detail,{attributes:true,attributeFilter:["hidden"]});
 window.addEventListener("sdc-theme-change",() => {if (!list.hidden && detail.hidden) render();});
 document.addEventListener("visibilitychange",refreshVisible);
-window.addEventListener("pageshow",(event)=>{if (event.persisted) refreshVisible();});
+function reloadSelection() {
+  selected = selectedIndexes();
+  refreshVisible();
+  if (!picker.hidden) void search();
+}
+window.addEventListener(marketIndexesChanged,reloadSelection);
+window.addEventListener("storage",(event)=>{
+  if (event.key===storageKey || event.key===null) reloadSelection();
+});
+window.addEventListener("pageshow",(event)=>{if (event.persisted) reloadSelection();});
 $("index-refresh").addEventListener("click",()=>{
   for (const {id} of visibleIndexes()) if (quotes.get(id)===null) quotes.delete(id);
   refreshVisible();

@@ -8,10 +8,10 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="./style.css?v=theme-1">
   <link rel="stylesheet" href="./sections.css?v=theme-picker-2">
-  <link rel="stylesheet" href="./funds/funds.css?v=theme-1">
+  <link rel="stylesheet" href="./funds/funds.css?v=market-indexes-1">
   <script src="./vendor/lightweight-charts-5.2.0.js" defer></script>
   <script src="./funds/app.mjs?v=search-hint-1" type="module"></script>
-  <script src="./funds/market-board.mjs?v=theme-1" type="module"></script>
+  <script src="./funds/market-board.mjs?v=market-indexes-1" type="module"></script>
   <script src="./theme.js?v=1"></script>
   <link rel="stylesheet" href="./theme.css?v=1">
 </head>
@@ -44,13 +44,23 @@
       </div>
       <section class="market-board" aria-labelledby="market-board-title">
         <div class="market-board-heading">
-          <div><h2 id="market-board-title">大盘指数</h2><p class="fund-note">最近交易日日线</p></div>
-          <details class="column-settings">
-            <summary>添加指数</summary>
-            <div id="index-options"></div>
-          </details>
+          <div><h2 id="market-board-title">大盘与行业指数</h2><p class="fund-note">最近交易日日线</p></div>
+          <button id="index-search-toggle" type="button" aria-controls="index-picker" aria-expanded="false">添加指数</button>
+        </div>
+        <div id="index-picker" hidden>
+          <form id="index-search" role="search" aria-label="指数搜索">
+            <label for="index-term">指数或板块名称、代码</label>
+            <div class="fund-controls">
+              <input id="index-term" type="search" maxlength="50" autocomplete="off" placeholder="如 半导体、银行、000993">
+              <button type="submit" class="primary">搜索</button>
+            </div>
+          </form>
+          <p id="index-search-status" class="fund-note" role="status"></p>
+          <ul id="index-options" aria-label="可添加的指数"></ul>
         </div>
         <div id="market-indexes" class="market-indexes"></div>
+        <button id="index-expand" type="button" aria-controls="market-indexes-more" aria-expanded="false" hidden></button>
+        <div id="market-indexes-more" class="market-indexes" hidden></div>
       </section>
       <p id="data-mode" class="fund-note"></p>
       <div class="fund-panel search-panel">

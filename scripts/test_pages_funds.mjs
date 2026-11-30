@@ -99,6 +99,19 @@ try {
   const file = await readFile(path.join(site,"funds.html"),"utf8");
   for (const [width,height,mobile] of [[1440,900,false],[390,844,true]]) {
     const context = await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile});
+    const indexRequests = [];
+    await context.route("https://push2his.eastmoney.com/api/qt/stock/kline/get**",(route) => {
+      const {searchParams:query} = new URL(route.request().url());
+      const id = query.get("secid"), [market,code] = id.split(".");
+      indexRequests.push(id);
+      const end = Date.parse(query.get("end").replace(/(\d{4})(\d{2})(\d{2})/,"$1-$2-$3"));
+      const klines = [5,4].map((offset,i) => new Date(end-offset*86_400_000).toISOString().slice(0,10)+`,100,${100+i}`);
+      return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{data:{market:Number(market),code,klines}}});
+    });
+    if (mobile) await context.addInitScript(() => {
+      const key = "stock-data-center.market-indexes.v1";
+      if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(["sh000688","sh000001","sz399001","sz399006"]));
+    });
     // The import-only layout test keeps its synthetic fund names across reloads.
     // The Pages-mode test below exercises automatic list loading separately.
     await context.route(origin+"funds.html**",(route)=>route.fulfill({contentType:"text/html; charset=utf-8",
@@ -141,6 +154,30 @@ try {
     const errors=[];
     page.on("pageerror",(error)=>errors.push(error.message));
     await page.goto(origin+"funds.html");
+    const market = page.locator(".market-board"), indexSearch = market.getByRole("searchbox");
+    assert.equal(await market.locator("article").count(),4);
+    if (mobile) assert.equal(await market.locator("article h3").first().textContent(),"科创50");
+    await market.getByRole("button",{name:"添加指数",exact:true}).click();
+    for (const [term,id] of [["半导体","BK1036"],["399986","399986"]]) {
+      await indexSearch.fill(term);
+      await indexSearch.press("Enter");
+      await market.getByRole("button",{name:new RegExp("^添加 .*"+id+"$")}).click();
+      await market.getByRole("button",{name:new RegExp("^已添加 .*"+id+"$")}).waitFor();
+    }
+    assert.equal(await market.locator("article").count(),4);
+    assert.ok(!indexRequests.includes("90.BK1036") && !indexRequests.includes("0.399986"));
+    await market.getByRole("button",{name:"展开其余 2 个指数"}).click();
+    const semiconductor = market.locator("article",{has:page.getByRole("heading",{name:"半导体",exact:true})});
+    await semiconductor.getByText("101.00").waitFor();
+    await market.getByRole("heading",{name:"中证银行",exact:true}).waitFor();
+    assert.equal(await market.locator("article").count(),6);
+    await market.getByRole("button",{name:"收起其余指数"}).click();
+    assert.equal(await market.locator("article").count(),4);
+    await page.reload();
+    await market.getByRole("button",{name:"展开其余 2 个指数"}).click();
+    await semiconductor.getByRole("button",{name:"移除 半导体"}).click();
+    await market.getByRole("button",{name:"收起其余指数"}).click();
+    assert.equal(await market.getByRole("button",{name:"展开其余 1 个指数"}).isVisible(),true);
     await page.locator("#list-import").setInputFiles(files);
     await page.getByRole("link",{name:first.name}).waitFor();
     await page.getByRole("link",{name:second.name}).waitFor();

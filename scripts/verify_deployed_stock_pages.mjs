@@ -65,9 +65,21 @@ try {
     await picker.selectOption(chosenTheme);
     assert.equal(await picker.inputValue(), chosenTheme);
     if (chosenTheme !== "auto") assert.equal(await appearance(), chosenTheme);
+    if (path === "funds.html") {
+      const board = page.locator(".market-board");
+      await board.getByRole("button", { name: "添加指数", exact: true }).click();
+      await board.getByRole("searchbox").fill("半导体");
+      await board.getByRole("button", { name: "搜索", exact: true }).click();
+      await board.getByRole("button", { name: /添加 半导体 .*BK1036/ }).click();
+      assert.equal(await board.locator("article").count(), 4);
+      await board.getByRole("button", { name: /展开其余 1 个指数/ }).click();
+      await board.getByRole("heading", { name: "半导体", exact: true }).waitFor();
+      await board.getByRole("button", { name: "收起其余指数" }).click();
+      assert.equal(await board.locator("article").count(), 4);
+    }
   }
   assert.deepEqual(pageErrors, []);
-  console.log("Published mobile stock lookup, watchlist and theme controls passed.");
+  console.log("Published mobile index board, stock lookup, watchlist and theme controls passed.");
 } finally {
   await browser.close();
 }

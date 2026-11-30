@@ -3,8 +3,9 @@ import json
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import Request, urlopen
 
 
 IDS = (
@@ -15,10 +16,14 @@ IDS = (
 )
 
 
-def fetch_quotes(url, now):
+def fetch_quotes(url, origin, now):
     try:
-        with urlopen(url, timeout=15) as response:
+        request = Request(url, headers={"Origin": origin, "Accept": "application/json"})
+        with urlopen(request, timeout=15) as response:
             data = json.load(response)
+    except HTTPError as error:
+        print(f"Index snapshot source unavailable at {urlsplit(url).hostname} (HTTP {error.code})")
+        return {}
     except (OSError, ValueError) as error:
         print(f"Index snapshot source unavailable ({type(error).__name__})")
         return {}
@@ -36,13 +41,18 @@ def fetch_quotes(url, now):
 
 def main(relay, pages, output):
     now = int(time.time() * 1000)
+    page_url = urlsplit(pages)
+    origin = f"{page_url.scheme}://{page_url.netloc}"
     url = relay + "/api/index-market?"
-    quotes = fetch_quotes(url + urlencode({"ids": ",".join(IDS)}), now)
+    quotes = {}
+    for start in range(0, len(IDS), 10):
+        batch = IDS[start:start + 10]
+        quotes.update(fetch_quotes(url + urlencode({"ids": ",".join(batch)}), origin, now))
     if len(quotes) < len(IDS):
         missing = [key for key in IDS if key not in quotes]
-        quotes.update(fetch_quotes(url + urlencode({"ids": ",".join(missing)}), now))
+        quotes.update(fetch_quotes(url + urlencode({"ids": ",".join(missing)}), origin, now))
     if len(quotes) < len(IDS):
-        previous = fetch_quotes(pages + "/funds/market-index-snapshot.json", now)
+        previous = fetch_quotes(pages + "/funds/market-index-snapshot.json", origin, now)
         quotes = previous | quotes
     Path(output).write_text(json.dumps({"version": 1, "quotes": list(quotes.values())}, separators=(",", ":")) + "\n")
     print(f"Published index snapshot has {len(quotes)}/{len(IDS)} entries")

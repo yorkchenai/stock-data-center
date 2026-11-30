@@ -100,13 +100,19 @@ try {
   const marketPage=await browser.newPage();
   try {
     await marketPage.clock.install({time:new Date("2026-11-30T02:00:00Z")});
+    await marketPage.route(origin+"funds.html**",(route)=>route.fulfill({contentType:"text/html",
+      body:file.replace(/ data-analysis-origin="[^"]+"/,"").replace("<html ",'<html data-analysis-origin="https://index.test" ')}));
+    await marketPage.route("https://push2his.eastmoney.com/**",(route)=>route.abort());
+    await marketPage.route("https://proxy.finance.qq.com/**",(route)=>route.abort());
     let batches=0;
-    await marketPage.route("https://push2his.eastmoney.com/api/qt/ulist.np/get**",(route)=>{
-      batches++;
-      const price=100+batches;
-      return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{data:{diff:[
-        {f12:"000001",f13:1,f2:price,f18:100,f124:1796004000},
-      ]}}});
+    await marketPage.route("https://index.test/api/index-market**",(route)=>{
+      const query=new URL(route.request().url()).searchParams;
+      const id=query.get("id");
+      const json=id ? {id,rows:[{date:"2026-11-27",close:100}]} : {
+        quotes:query.get("ids").split(",").map((id)=>({id,close:100+batches,previousClose:100,asOf:1796004000000})),
+      };
+      if (!id) {batches++;for(const row of json.quotes) row.close++;}
+      return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json});
     });
     await marketPage.goto(origin+"funds.html");
     const quote=marketPage.locator('[data-index-quote="1.000001"]');
@@ -115,6 +121,7 @@ try {
     await quote.getByText("102.00",{exact:true}).waitFor();
     assert.equal(batches,2);
     assert.match(await quote.locator("small").textContent(),/2026-11-30 10:00/);
+    await quote.locator("canvas").waitFor();
   } finally {
     await marketPage.close();
   }

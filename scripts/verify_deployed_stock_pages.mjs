@@ -80,6 +80,30 @@ try {
     }
   }
   assert.deepEqual(pageErrors, []);
+  const indexPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const indices=[
+    ["1.000001","上证指数"],["0.399001","深证成指"],["0.399006","创业板指"],["1.000688","科创50"],
+    ["90.BK1036","半导体"],["2.931865","中证半导"],["2.H30007","芯片产业"],["0.980017","国证芯片"],
+    ["2.931582","数字经济"],["2.930713","CS人工智"],["90.BK1408","机器人"],["0.980022","机器人产业"],
+  ];
+  await indexPage.addInitScript((records)=>localStorage.setItem("stock-data-center.market-indexes.v1",JSON.stringify(records)),
+    indices.map(([id,name])=>({id,name})));
+  await indexPage.route("https://push2his.eastmoney.com/**",(route)=>route.abort());
+  await indexPage.route("https://proxy.finance.qq.com/**",(route)=>route.abort());
+  const funds=new URL("funds.html",url);
+  funds.search=url.search;
+  await indexPage.goto(funds.href,{waitUntil:"domcontentloaded"});
+  await indexPage.getByRole("button",{name:"展开其余 8 个指数"}).click();
+  const timestamps=await Promise.all(indices.map(async([id])=>{
+    const card=indexPage.locator(`[data-index-quote="${id}"]`);
+    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富/});
+    await timestamp.waitFor({timeout:30_000});
+    assert.match(await card.locator("strong").innerText(),/^\d[\d,]*\.\d{2}$/);
+    assert.match(await card.locator("p").innerText(),/%$/);
+    return [id,await timestamp.innerText()];
+  }));
+  await indexPage.locator('[data-index-quote="90.BK1036"] canvas').waitFor({timeout:20_000});
+  console.log("Published index relay displayed:",JSON.stringify(timestamps));
   console.log("Published mobile index board, stock lookup, watchlist and theme controls passed.");
 } finally {
   await browser.close();

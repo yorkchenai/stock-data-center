@@ -1,5 +1,6 @@
 import { fetchPublicValuation } from "./valuation.mjs";
 import { fetchPublicStockMinutes } from "./stock-minutes.mjs";
+import { fetchPublicIndexMarket } from "./index-market.mjs";
 
 const headers = {"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
 
@@ -16,6 +17,9 @@ export function mountSnapshotSite({analysis, legacy, calendar}) {
       }
       if (pathname==="/api/stock-minutes" && env.SNAPSHOT_PUBLIC_ENABLED==="1" && expected) {
         return fetchPublicStockMinutes(request,env.SNAPSHOT_PUBLIC_ORIGIN,calendar,ctx);
+      }
+      if (pathname==="/api/index-market" && env.SNAPSHOT_PUBLIC_ENABLED==="1" && expected) {
+        return fetchPublicIndexMarket(request,env.SNAPSHOT_PUBLIC_ORIGIN,ctx);
       }
       if (pathname==="/mcp" || pathname==="/") {
         // These identity headers must be supplied by the Sites dispatch gateway.

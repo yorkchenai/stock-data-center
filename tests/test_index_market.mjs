@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fetchPublicIndexMarket } from "../worker/snapshots/index-market.mjs";
+import { fetchMarketQuotes, fetchRelayIndexDays } from "../web/funds/market-quotes.mjs";
+
+const origin="https://yorkchenai.github.io";
+const relay="https://relay.example";
+const now=Date.parse("2026-11-30T05:13:00Z");
+const headers={Origin:origin};
+const request=(query,init={})=>new Request(relay+"/api/index-market?"+query,{headers,...init});
+
+test("validates public index quotes, merges the two upstream responses, and emits CORS",async()=>{
+  const calls=[];
+  const response=await fetchPublicIndexMarket(request("ids=2.931865,90.BK1036"),origin,null,{
+    now,read:async(url,options)=>{
+      calls.push(url.searchParams.get("secids"));
+      assert.equal(options.redirect,"manual");
+      const f124=now/1000;
+      const diff=url.hostname==="push2his.eastmoney.com"
+        ? [{f13:2,f12:"931865",f2:112,f18:100,f124},{f13:1,f12:"600519",f2:1,f18:2,f124}]
+        : [{f13:90,f12:"BK1036",f2:85,f18:80,f124}];
+      return Response.json({data:{diff}});
+    },
+  });
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"),origin);
+  assert.equal(response.headers.get("Cache-Control"),"no-store");
+  assert.deepEqual(calls,["2.931865,90.BK1036","90.BK1036"]);
+  assert.deepEqual((await response.json()).quotes.map(({id})=>id),["2.931865","90.BK1036"]);
+  assert.equal((await fetchPublicIndexMarket(request("ids=1.600519"),origin)).status,400);
+  assert.equal((await fetchPublicIndexMarket(request("id=90.BK1036",{
+    headers:{Origin:"https://unrelated.example"},
+  }),origin)).status,403);
+});
+
+test("renders a valid relayed index quote and history even when the browser cannot contact the provider",async()=>{
+  const read=async(url)=>{
+    if (url.origin!==relay) throw new TypeError("Vendor unavailable in browser");
+    if (url.searchParams.has("ids")) return Response.json({quotes:[
+      {id:"90.BK1036",close:111,previousClose:100,asOf:now},
+      {id:"2.931865",close:90,previousClose:101,asOf:now+3600_000},
+    ]});
+    return Response.json({id:"90.BK1036",rows:[{date:"2026-11-27",close:100}]});
+  };
+  const result=await fetchMarketQuotes(["90.BK1036","2.931865"],now,read,relay);
+  assert.deepEqual([...result],[["90.BK1036",{close:111,previousClose:100,asOf:now,date:"2026-11-30",time:"13:13"}]]);
+  assert.deepEqual(await fetchRelayIndexDays(relay,"90.BK1036",read),[{date:"2026-11-27",close:100}]);
+});

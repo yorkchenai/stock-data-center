@@ -2,7 +2,9 @@ import { validDate } from "../engine.mjs";
 import { eastmoneyURL, fetchTencent } from "../providers.mjs";
 import { marketClock } from "../timeframes.mjs";
 import { shanghaiToday } from "./data.mjs";
-import { fetchMarketQuotes } from "./market-quotes.mjs";
+import { fetchMarketQuotes, fetchRelayIndexDays } from "./market-quotes.mjs";
+
+const relayOrigin=document.documentElement.dataset.analysisOrigin;
 
 const common = [
   ["1.000001", "上证指数"], ["0.399001", "深证成指"],
@@ -54,6 +56,10 @@ async function readJSON(url) {
 }
 
 async function loadIndex(id) {
+  if (relayOrigin) {
+    const rows=await fetchRelayIndexDays(relayOrigin,id).catch(()=>null);
+    if (rows) return {rows,source:"东方财富"};
+  }
   const [market, code] = id.split(".");
   const instrument = {market:market==="1" ? "sh" : "sz",code,kind:"index"};
   const end = shanghaiToday();
@@ -191,7 +197,7 @@ function refresh() {
 async function updateQuotes(ids) {
   if (pending || !ids.length) return;
   pending = new Set(ids);
-  const latest = await fetchMarketQuotes(ids).catch(()=>new Map());
+  const latest = await fetchMarketQuotes(ids,Date.now(),fetch,relayOrigin).catch(()=>new Map());
   for (const id of ids) {
     const current=latest.get(id);
     if (current && (liveQuotes.get(id)?.asOf??0)<=current.asOf) liveQuotes.set(id,current);

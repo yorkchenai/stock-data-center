@@ -22,7 +22,7 @@ MODEL_MODULES = ("web/engine.mjs", "web/providers.mjs", *(
         "sector-browser", "sector-model",
     )
 ))
-SNAPSHOT_TRANSPORT = {"compatibility.mjs", "details.mjs", "public.mjs", "service.mjs", "site-gateway.mjs", "stock-minutes.mjs", "store.mjs", "valuation.mjs", "worker.mjs"}
+SNAPSHOT_TRANSPORT = {"compatibility.mjs", "details.mjs", "index-market.mjs", "public.mjs", "service.mjs", "site-gateway.mjs", "stock-minutes.mjs", "store.mjs", "valuation.mjs", "worker.mjs"}
 
 
 def snapshot_modules():

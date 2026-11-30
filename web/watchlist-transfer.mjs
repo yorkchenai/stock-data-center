@@ -126,7 +126,7 @@ export function initWatchlistTransfer(refresh) {
       download.click();
       download.remove();
       setTimeout(()=>URL.revokeObjectURL(url),30_000);
-      status.textContent = "已生成清单文件。请在目标网页 App 中导入。";
+      status.textContent = `已生成清单文件，包含 ${backup.indexes.length} 个大盘与行业指数。请在目标网页 App 中导入。`;
     } catch {
       status.textContent = "无法读取这个窗口的清单。";
     }
@@ -156,7 +156,9 @@ export function initWatchlistTransfer(refresh) {
     }
     refresh();
     if (counts.indexes!==null) window.dispatchEvent(new Event(marketIndexesChanged));
-    const indexes = counts.indexes===null ? "" : `大盘与行业指数共 ${counts.indexes} 个。`;
+    const indexes = counts.indexes===null
+      ? "这份旧清单只包含自选股和基金。请在能看到行业指数的原网页刷新并重新导出。"
+      : `大盘与行业指数共 ${counts.indexes} 个。`;
     status.textContent = `合并完成。现有 ${counts.stocks} 个自选股或指数、${counts.favorites} 只自选基金，共 ${counts.funds} 只基金。${indexes}`;
   });
 }

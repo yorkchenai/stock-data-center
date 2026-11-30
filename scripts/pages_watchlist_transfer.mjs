@@ -42,6 +42,7 @@ export async function checkWatchlistTransfer(browser, root) {
     const [download] = await Promise.all([
       page.waitForEvent("download"),page.getByRole("button",{name:"导出清单"}).click(),
     ]);
+    await page.getByText("已生成清单文件，包含 5 个大盘与行业指数。请在目标网页 App 中导入。",{exact:true}).waitFor();
     const file = await readFile(await download.path());
     const backup = JSON.parse(file);
     assert.deepEqual(backup.stocks.map(({code})=>code),["600519"]);
@@ -73,13 +74,14 @@ export async function checkWatchlistTransfer(browser, root) {
         await upload.setInputFiles({name:"净值.json",mimeType:"application/json",buffer:Buffer.from("{}")});
         await panel.getByText("请选择从行情研究室导出的自选清单。").waitFor();
         const {indexes,...oldBackup} = backup;
-        const oldMessage = "合并完成。现有 1 个自选股或指数、3 只自选基金，共 3 只基金。";
+        const mergedMessage = "合并完成。现有 1 个自选股或指数、3 只自选基金，共 3 只基金。";
+        const oldMessage = mergedMessage+"这份旧清单只包含自选股和基金。请在能看到行业指数的原网页刷新并重新导出。";
         await upload.setInputFiles({name:"旧版自选.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(oldBackup))});
         await panel.getByText(oldMessage,{exact:true}).waitFor();
         assert.deepEqual(await app.evaluate((key)=>JSON.parse(localStorage.getItem(key)),indexKey),prior);
 
         await upload.setInputFiles({name:download.suggestedFilename(),mimeType:"application/json",buffer:file});
-        const merged = panel.getByText(oldMessage+`大盘与行业指数共 ${expected.length} 个。`,{exact:true});
+        const merged = panel.getByText(mergedMessage+`大盘与行业指数共 ${expected.length} 个。`,{exact:true});
         await merged.waitFor();
         if (options.isMobile) {
           assert.deepEqual(await app.locator("#market-indexes h3").allTextContents(),expected.slice(0,4).map(({name})=>name));

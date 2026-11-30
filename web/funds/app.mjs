@@ -72,6 +72,7 @@ let navRange = [];
 let returnPoints = [];
 const loopback = ["127.0.0.1","localhost","[::1]"].includes(location.hostname);
 const online = document.documentElement.dataset.mode==="pages";
+const privateApp = document.documentElement.dataset.portfolioApp==="true";
 const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 let pageConfig;
 function fetchPageConfig() {
@@ -130,10 +131,12 @@ function save() {
 
 const syncLink=$("sync-watchlist");
 const syncResult=consumeWatchlistSync();
-const cloudEntries=syncResult?.entries??null;
-const cachedCloudList=standalone && online && cloudEntries===null ? state.cachedCloudList??null : null;
-const displayedCloudList=cloudEntries??cachedCloudList;
+let cloudEntries=syncResult?.entries??null;
+const cachedCloudList=!privateApp && standalone && online && cloudEntries===null ? state.cachedCloudList??null : null;
+const displayedCloudList=()=>cloudEntries??cachedCloudList;
 const hasCloudLink=()=>online && (state.libraryLinked || state.syncedWatchlist);
+let privateListRequest;
+let privateListLoginRequired=false;
 const entryUrl=new URL(location.href);
 const returningFromWatchlist=entryUrl.searchParams.get("sync")==="watchlist";
 if (returningFromWatchlist) {
@@ -141,10 +144,56 @@ if (returningFromWatchlist) {
   history.replaceState(history.state,"",entryUrl);
 }
 function syncWatchlist(replace=false,action) {
+  if (privateApp) {void refreshPrivateList(action);return true;}
   const edit=action?{token:syncResult?.token,action}:undefined;
   if (syncLink && startWatchlistSync(syncLink.href,replace,edit)) return true;
   status("list-status","暂时无法连接云端清单，请重试。",true);
   return false;
+}
+async function accessPrivateList(action) {
+  const response=await fetch("/api/fund-list",{
+    cache:"no-store",signal:AbortSignal.timeout(10_000),
+    ...(action?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(action)}:{}),
+  });
+  if (response.status===401) {
+    privateListLoginRequired=true;
+    cloudEntries=null;
+    state.libraryLinked=false;
+    save();
+    return null;
+  }
+  if (!response.ok) throw new Error(response.status===409?"基金清单已达到上限。":"暂时无法读取云端清单，请重试。");
+  return response.json();
+}
+function refreshPrivateList(action) {
+  if (!action && privateListRequest) return privateListRequest;
+  const previous=privateListRequest;
+  const request=(async()=>{
+    await previous;
+    try {
+      if (action && !await accessPrivateList(action)) return;
+      const data=await accessPrivateList();
+      if (!data) return;
+      if (!Array.isArray(data.entries) || !data.entries.every(({code,favorite})=>FUND_CODE.test(code) && typeof favorite==="boolean"))
+        throw new Error("云端清单资料无效，请重试。");
+      cloudEntries=data.entries;
+      privateListLoginRequired=false;
+      state.libraryLinked=true;
+      save();
+      if (action) status("list-status","云端清单已更新。");
+      if (cloudEntries.length) void fetchFundDirectory().then((entries)=>{
+        for (const {code} of cloudEntries??[]) if (entries.has(code) && !loaded.has(code)) catalog.set(code,entries.get(code));
+        if (!selectedCode) renderList();
+      }).catch(()=>{});
+    } catch (error) {
+      status("list-status",error.message,true);
+    } finally {
+      if (privateListRequest===request) privateListRequest=null;
+      if (!selectedCode) renderList();
+    }
+  })();
+  privateListRequest=request;
+  return request;
 }
 function acceptCloudList() {
   state.libraryLinked=true;
@@ -239,7 +288,8 @@ async function loadListFund(code) {
   renderList();
 }
 function visibleListRows() {
-  const rows=displayedCloudList===null ? state.list : displayedCloudList.map(({code,favorite})=>({
+  const entries=displayedCloudList();
+  const rows=entries===null ? state.list : entries.map(({code,favorite})=>({
     category:"unknown",...catalog.get(code),code,favorite,
   }));
   return rows.filter((entry)=>(!state.favorites || entry.favorite) && (!state.type || state.type===entry.category));
@@ -323,7 +373,13 @@ function visibleColumns() {
 function renderList() {
   const active = visibleColumns();
   $("fund-table").classList.toggle("pin-latest",pinLatest.checked && active.at(-1)?.[0]==="latest-change");
-  if (syncLink) syncLink.hidden=!online || cloudEntries!==null;
+  if (syncLink) {
+    syncLink.hidden=!online || (!privateApp && cloudEntries!==null);
+    if (privateApp) {
+      syncLink.href=cloudEntries===null ? "/watchlist/?return=market" : "/watchlist/";
+      syncLink.textContent=cloudEntries===null ? "连接云端清单" : "管理云端清单";
+    }
+  }
   $("show-all").setAttribute("aria-pressed",String(!state.favorites));
   $("show-favorites").setAttribute("aria-pressed",String(state.favorites));
   const header = tag("tr");
@@ -370,9 +426,10 @@ function renderList() {
   const estimateCodes = !selectedCode && (local || online) && active.some(([id])=>valuationLabels.has(id))
     ? items.filter(({fund})=>fund?.mode!=="synthetic").map(({row})=>row.code) : [];
   if (!items.length) {
-    const hasFunds=(displayedCloudList??state.list).length>0;
+    const hasFunds=(displayedCloudList()??state.list).length>0;
     const message = hasFunds && state.favorites && !state.type ? "在「全部基金」点 ☆，可加入自选。" :
-      hasFunds ? "当前筛选下没有基金。" : "搜索并添加基金，或导入确认净值 JSON。";
+      hasFunds ? "当前筛选下没有基金。" : privateApp && privateListRequest ? "正在读取云端清单…" :
+      privateApp && privateListLoginRequired ? "登录后可查看云端的全部基金和自选基金。" : "搜索并添加基金，或导入确认净值 JSON。";
     target.replaceChildren(tag("tr"));
     target.firstChild.append(tag("td",message,{colspan:active.length,class:"empty-cell"}));
     if (!selectedCode) valuation.select(estimateCodes);
@@ -437,13 +494,16 @@ function renderSearch(results, term) {
   for (const entry of results) {
     const row = tag("li");
     const add = tag("button","添加",{type:"button"});
-    add.disabled = (displayedCloudList??state.list).some(({code})=>code===entry.code);
+    add.disabled = (displayedCloudList()??state.list).some(({code})=>code===entry.code);
     if (add.disabled) add.textContent="已添加";
     add.addEventListener("click",async ()=>{
       if (hasCloudLink()) {
         if (cloudEntries!==null) {
           state.favorites=false;state.type="";$("type-filter").value="";save();
-          syncWatchlist(true,{kind:"add",code:entry.code});
+          if (privateApp) {
+            await refreshPrivateList({kind:"add",code:entry.code});
+            if (cloudEntries?.some(({code})=>code===entry.code)) {add.disabled=true;add.textContent="已添加";}
+          } else syncWatchlist(true,{kind:"add",code:entry.code});
         } else syncWatchlist(true);
         return;
       }
@@ -585,7 +645,7 @@ const valuation = watchValuation((code,quotes,message,pending)=>{
     paintValue(cell,estimateValue(quote));
     if (quote && !pending && message) cell.title = message;
   }
-},online ? document.documentElement.dataset.analysisOrigin : null);
+},online ? (privateApp ? location.origin : document.documentElement.dataset.analysisOrigin) : null);
 function showValuation(code) {
   $("valuation-panel").hidden = !code;
   renderDetailValuation(valuation.quotes(code),"",false);
@@ -751,7 +811,7 @@ async function route({scrollToTop=true}={}) {
   navChart.clear();
   navMode="adjusted";
   if (!selectedCode) {
-    if (!standalone && cloudEntries===null && hasCloudLink() && !watchlistSyncPending() && syncResult===undefined)
+    if (!privateApp && !standalone && cloudEntries===null && hasCloudLink() && !watchlistSyncPending() && syncResult===undefined)
       syncWatchlist(true);
     if (code) status("list-status","基金详情需要六位场外基金代码。",true);
     renderList();
@@ -825,6 +885,7 @@ conflictDialog.addEventListener("cancel",(event)=>event.preventDefault());
 $("use-cloud-list").addEventListener("click",()=>{conflictDialog.close();acceptCloudList();});
 $("merge-fund-lists").addEventListener("click",()=>syncWatchlist(true,{kind:"merge",entries:localEntries()}));
 syncLink?.addEventListener("click",(event)=>{
+  if (privateApp) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   if (syncWatchlist()) event.preventDefault();
 });
@@ -868,6 +929,7 @@ $("fund-search").addEventListener("submit",async (event)=>{
 $("list-import").addEventListener("change",importFiles);
 $("detail-import").addEventListener("change",importFiles);
 $("refresh-fund-list").addEventListener("click",()=>{
+  if (privateApp) {void refreshPrivateList().then(refreshList);return;}
   if (!hasCloudLink() || !syncWatchlist(true)) refreshList();
 });
 $("back-to-funds").addEventListener("click",navigateLink);
@@ -892,15 +954,20 @@ if (loopback && !online) {
 }
 $("data-mode").textContent = online ? "按名称、代码或拼音首字母搜索基金。" :
   local ? "本地模式可自动加载基金净值，也可导入数据包。" : "静态页面支持导入净值 JSON 或基金图表包。";
+$("standalone-portfolio-entry").hidden=privateApp || !standalone || !online;
 if (cachedCloudList!==null) {
   $("data-mode").textContent="显示上次同步的基金清单。";
   syncLink.textContent="更新云端清单";
 }
-if (syncResult===undefined && returningFromWatchlist && !entryUrl.searchParams.has("fund"))
+if (privateApp) {
+  void refreshPrivateList();
+  window.addEventListener("pageshow",(event)=>{if (event.persisted) void refreshPrivateList();});
+  document.addEventListener("visibilitychange",()=>{if (!document.hidden) void refreshPrivateList();});
+} else if (syncResult===undefined && returningFromWatchlist && !entryUrl.searchParams.has("fund"))
   syncWatchlist(true);
 await route();
 if (syncResult===null) status("list-status","同步已失效，请重新点「连接云端清单」。",true);
-if (cloudEntries!==null) {
+if (!privateApp && cloudEntries!==null) {
   showCloudList();
   if (Number.isFinite(syncResult.scrollY)) window.scrollTo(0,syncResult.scrollY);
 }

@@ -1,0 +1,35 @@
+name: Check isolated Cloudflare Worker deployment access
+on:
+  push:
+    branches: [ops/china-connectivity-deployment-check]
+    paths: [.github/workflows/china-connectivity-deployment-check.yml]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check common Cloudflare credential names without reading values
+        env:
+          HAS_CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_CF_API_TOKEN: ${{ secrets.CF_API_TOKEN != '' }}
+          HAS_CLOUDFLARE_WORKERS_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN != '' }}
+          HAS_CLOUDFLARE_WORKERS_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN != '' }}
+          HAS_CF_WORKERS_API_TOKEN: ${{ secrets.CF_WORKERS_API_TOKEN != '' }}
+          HAS_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          HAS_CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID != '' }}
+          HAS_ACCOUNT_ID_VARIABLE: ${{ vars.CLOUDFLARE_ACCOUNT_ID != '' || vars.CF_ACCOUNT_ID != '' }}
+        run: |
+          printf 'CLOUDFLARE_API_TOKEN secret available: %s\n' "$HAS_CLOUDFLARE_API_TOKEN"
+          printf 'CF_API_TOKEN secret available: %s\n' "$HAS_CF_API_TOKEN"
+          printf 'CLOUDFLARE_WORKERS_API_TOKEN secret available: %s\n' "$HAS_CLOUDFLARE_WORKERS_API_TOKEN"
+          printf 'CLOUDFLARE_WORKERS_TOKEN secret available: %s\n' "$HAS_CLOUDFLARE_WORKERS_TOKEN"
+          printf 'CF_WORKERS_API_TOKEN secret available: %s\n' "$HAS_CF_WORKERS_API_TOKEN"
+          printf 'CLOUDFLARE_ACCOUNT_ID secret available: %s\n' "$HAS_CLOUDFLARE_ACCOUNT_ID"
+          printf 'CF_ACCOUNT_ID secret available: %s\n' "$HAS_CF_ACCOUNT_ID"
+          printf 'Cloudflare account ID variable available: %s\n' "$HAS_ACCOUNT_ID_VARIABLE"
+      - name: Check anonymous reachability of the Cloudflare API
+        run: |
+          code=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' https://api.cloudflare.com/client/v4/user/tokens/verify) || { echo 'Cloudflare API connection failed'; exit 1; }
+          printf 'Cloudflare API anonymous HTTP status: %s\n' "$code"
+          test "$code" != 000

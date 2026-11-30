@@ -7,9 +7,9 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="stylesheet" href="./style.css?v=top-time-axis-1" />
-    <link rel="stylesheet" href="./sections.css?v=theme-picker-2" />
+    <link rel="stylesheet" href="./sections.css?v=watchlist-transfer-1" />
     <script src="./vendor/lightweight-charts-5.2.0.js" defer></script>
-    <script src="./app.mjs?v=top-time-axis-1" type="module"></script>
+    <script src="./app.mjs?v=watchlist-transfer-1" type="module"></script>
     <script src="./theme.js?v=1"></script>
     <link rel="stylesheet" href="./theme.css?v=1">
   </head>
@@ -47,7 +47,16 @@
         <p id="stock-watchlist-status" class="stock-watchlist-note" role="status"></p>
         <p id="stock-watchlist-empty" class="stock-watchlist-note">输入代码，或从行情分析页添加当前标的。</p>
         <ul id="stock-watchlist-items" class="stock-watchlist-items" aria-label="自选股清单"></ul>
-        <p class="stock-watchlist-note">清单保存在当前浏览器。行情显示最近一次载入的收盘数据。</p>
+        <p class="stock-watchlist-note">行情显示最近一次载入的收盘数据。</p>
+        <details class="watchlist-transfer" data-watchlist-transfer>
+          <summary>迁移自选</summary>
+          <p>在有记录的网页导出，再到网页 App 导入。同一份文件包含自选股和基金清单。</p>
+          <div class="watchlist-transfer-actions">
+            <button type="button">导出清单</button>
+            <label>导入清单<input type="file" accept=".json,application/json"></label>
+          </div>
+          <p role="status"></p>
+        </details>
       </section>
       <section id="stock-analysis" aria-label="行情分析">
       <form id="query-form" class="query-bar" aria-label="加载历史行情">

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { checkWatchlistTransfer } from "./pages_watchlist_transfer.mjs";
 
 const url = new URL((process.env.PAGES_URL || "https://yorkchenai.github.io/stock-data-center").replace(/\/$/, "") + "/");
 url.searchParams.set("release", process.env.GITHUB_RUN_ID || "stock-watchlist-smoke");
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] });
 try {
+  await checkWatchlistTransfer(browser,url.href);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));

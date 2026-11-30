@@ -7,6 +7,7 @@ import { createNavReturnChart } from "./nav-chart.mjs?v=theme-1";
 import { fetchFund, fetchFundDirectory, readPageData } from "./providers.mjs";
 import { watchValuation } from "./valuation.mjs";
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "../snapshot-client.mjs";
+import { fundWatchlistKey as key, fundWatchlistRows, initWatchlistTransfer } from "../watchlist-transfer.mjs?v=1";
 
 const $ = (id) => document.getElementById(id);
 function tag(name, text, attrs = {}) {
@@ -25,7 +26,6 @@ const decimal = (v) => v.toFixed(2);
 const nav = (v) => v.toFixed(4);
 const shown = (v, format) => v == null ? "—" : format(v);
 const describe = (v) => FUND_CATEGORIES[v] ?? FUND_CATEGORIES.unknown;
-const key = "stock-data-center.off-market-funds.v1";
 const loaded = new Map();
 const catalog = new Map();
 const beingLoaded = new Map();
@@ -102,19 +102,9 @@ let migratedList=false;
 function restore() {
   try {
     const raw = JSON.parse(localStorage.getItem(key) ?? "{}");
-    const byCode=new Map();
-    for (const row of Array.isArray(raw.list)?raw.list:[]) {
-      if (typeof row?.code==="string" && FUND_CODE.test(row.code)) byCode.set(row.code,row);
-    }
-    if (Array.isArray(raw.cachedCloudList)) {
-      migratedList=true;
-      for (const row of raw.cachedCloudList) {
-        if (typeof row?.code==="string" && FUND_CODE.test(row.code) && typeof row.favorite==="boolean" && !byCode.has(row.code))
-          byCode.set(row.code,{code:row.code,favorite:row.favorite,category:"unknown"});
-      }
-    }
+    migratedList ||= Array.isArray(raw.cachedCloudList);
     return {
-      list:[...byCode.values()],
+      list:fundWatchlistRows(raw),
       hidden:Array.isArray(raw.hidden) ? raw.hidden : [],
       favorites:raw.favorites===true,
       pinLatest:raw.pinLatest===true,
@@ -773,6 +763,18 @@ pinLatest.addEventListener("change",()=>{
 $("type-filter").addEventListener("change",()=>{state.type=$("type-filter").value;save();renderList();});
 $("show-all").addEventListener("click",()=>{state.favorites=false;save();renderList();});
 $("show-favorites").addEventListener("click",()=>{state.favorites=true;save();renderList();});
+function reloadWatchlist() {
+  state.list=restore().list;
+  for (const row of state.list) catalog.set(row.code,row);
+  renderList();
+}
+initWatchlistTransfer(reloadWatchlist);
+window.addEventListener("storage",(event)=>{
+  if (event.key===key || event.key===null) reloadWatchlist();
+});
+window.addEventListener("pageshow",(event)=>{
+  if (event.persisted) reloadWatchlist();
+});
 for (const [id,label] of optionalColumns) {
   const check = tag("input",null,{type:"checkbox"});
   check.checked=!state.hidden.includes(id);

@@ -5,6 +5,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { checkChartControls } from "./pages_chart_checks.mjs";
+import { checkWatchlistTransfer } from "./pages_watchlist_transfer.mjs";
 
 const site = path.resolve(process.env.PAGES_SITE || "work/pages-site");
 const output = process.env.BROWSER_OUTPUT || "work/pages-browser";
@@ -81,6 +82,7 @@ async function checkCloseMarkers(page, rows) {
   return expected;
 }
 try {
+  await checkWatchlistTransfer(browser,localURL);
   const snapshot = JSON.parse(
     await readFile(path.join(site, "api/demo"), "utf8"),
   );

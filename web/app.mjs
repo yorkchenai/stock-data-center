@@ -4,7 +4,7 @@ import { fetchHistory } from "./providers.mjs";
 import { STOCK_ANALYSIS_START } from "./engine.mjs";
 import { aggregatePeriods, fetchMinutes, hasFullMinuteSession, marketClock, minuteFreshness, nextMinuteRefresh } from "./timeframes.mjs";
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "./snapshot-client.mjs";
-import { initStockWatchlist } from "./stock-watchlist.mjs?v=2";
+import { initStockWatchlist } from "./stock-watchlist.mjs?v=transfer-1";
 import { setupSymbolSearch } from "./symbol-search.mjs";
 import { bindTopTimeAxis } from "./top-time-axis.mjs";
 

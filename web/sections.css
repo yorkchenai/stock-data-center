@@ -45,6 +45,58 @@
   color: var(--ink);
   font-weight: 600;
 }
+.watchlist-transfer {
+  padding-block: 0.55rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.list-panel > .watchlist-transfer {
+  padding-inline: 0.85rem;
+  border-block-end: 1px solid var(--control-edge);
+}
+.watchlist-transfer summary {
+  width: fit-content;
+  color: var(--accent);
+  font-weight: 650;
+  cursor: pointer;
+  padding-block: 0.35rem;
+}
+.watchlist-transfer p {
+  margin: 0.3rem 0 0.55rem;
+}
+.watchlist-transfer p:empty {
+  display: none;
+}
+.watchlist-transfer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.watchlist-transfer-actions button, .watchlist-transfer-actions label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
+  background: var(--wash);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+}
+.watchlist-transfer-actions label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.watchlist-transfer-actions input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
 @media (max-width: 920px) {
   .section-header {
     grid-template-columns: minmax(0, 1fr) auto;

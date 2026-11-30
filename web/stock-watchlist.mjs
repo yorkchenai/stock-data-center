@@ -1,15 +1,12 @@
 import { resolveSymbol } from "./engine.mjs";
+import { initWatchlistTransfer, stockWatchlistKey as storageKey, stockWatchlistId as instrumentKey, stockWatchlistRows } from "./watchlist-transfer.mjs?v=1";
 
-const storageKey = "stock-data-center.stock-watchlist.v1";
-const instrumentKey = ({ market, code, kind }) => `${market}${code}:${kind}`;
 const priceFormat = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const changeFormat = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2, minimumFractionDigits: 2, signDisplay: "exceptZero" });
 
 function readList() {
   try {
-    const list = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
-    return Array.isArray(list) ? list.filter((entry) => entry && /^(sh|sz)$/.test(entry.market) &&
-      /^\d{6}$/.test(entry.code) && /^(stock|index)$/.test(entry.kind)) : [];
+    return stockWatchlistRows(JSON.parse(localStorage.getItem(storageKey) ?? "[]"));
   } catch {
     return [];
   }
@@ -138,10 +135,16 @@ export function initStockWatchlist({ open }) {
     const saved = exists ? remove(current) : save([...list, current]);
     currentStatus.textContent = saved ? (exists ? "已移除自选。" : "已添加自选。") : "浏览器未能保存清单。";
   });
-  window.addEventListener("storage", (event) => {
-    if (event.key !== storageKey && event.key !== null) return;
+  function reloadWatchlist() {
     list = readList();
     render();
+  }
+  initWatchlistTransfer(reloadWatchlist);
+  window.addEventListener("storage", (event) => {
+    if (event.key === storageKey || event.key === null) reloadWatchlist();
+  });
+  window.addEventListener("pageshow",(event)=>{
+    if (event.persisted) reloadWatchlist();
   });
   render();
 

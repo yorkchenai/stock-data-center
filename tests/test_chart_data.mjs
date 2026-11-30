@@ -232,6 +232,7 @@ test("history loading and local display adjustments use separate actions", async
       getElementById: element,
       createElement: (tagName) => Object.assign(new Element(), { tagName }),
       addEventListener() {},
+      querySelector: () => null,
       querySelectorAll: (selector) =>
         selector === "[data-range]"
           ? presets

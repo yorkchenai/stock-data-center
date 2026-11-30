@@ -5,6 +5,7 @@ import { STOCK_ANALYSIS_START } from "./engine.mjs";
 import { aggregatePeriods, fetchMinutes, hasFullMinuteSession, marketClock, minuteFreshness, nextMinuteRefresh } from "./timeframes.mjs";
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "./snapshot-client.mjs";
 import { initStockWatchlist } from "./stock-watchlist.mjs?v=2";
+import { setupSymbolSearch } from "./symbol-search.mjs";
 
 const isPages = document.documentElement?.dataset?.mode === "pages";
 let calendarPromise;
@@ -27,6 +28,7 @@ const elements = Object.fromEntries(
   [
     "query-form",
     "symbol",
+    "symbol-suggestions",
     "kind",
     "start",
     "end",
@@ -77,6 +79,12 @@ const state = {
   viewGeneration: 0,
 };
 elements.kind.value = "auto";
+const symbolSearch = setupSymbolSearch({
+  input: elements.symbol,
+  type: elements.kind,
+  results: elements["symbol-suggestions"],
+  submit: () => elements["query-form"].requestSubmit(),
+});
 const detailGroups = [
   [
     "价格与均线",
@@ -529,6 +537,7 @@ function displayDataset(dataset) {
   elements["instrument-code"].textContent =
     `${symbol} · ${instrument.kind === "index" ? "指数" : "A股股票"}`;
   elements.symbol.value = symbol;
+  symbolSearch.clear();
   elements.start.value = dataset.requested_start;
   elements.end.value = dataset.requested_end;
   if (isPages && snapshotsEnabled && dataset.snapshot) {
@@ -894,6 +903,7 @@ elements["query-form"].addEventListener("submit", (event) => {
     };
     if (options.start > options.end)
       throw new Error("开始日期不能晚于结束日期");
+    options.symbol = await symbolSearch.resolve(options.symbol, options.kind);
     if (isPages) {
       const result = await loadPagesAnalysis(options);
       displayDataset(result);

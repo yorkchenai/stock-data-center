@@ -890,7 +890,7 @@ if (loopback && !online) {
   try {local=(await readApi("/status")).local===true;}
   catch {local=false;}
 }
-$("data-mode").textContent = online ? "按名称或六位代码搜索基金。" :
+$("data-mode").textContent = online ? "按名称、代码或拼音首字母搜索基金。" :
   local ? "本地模式可自动加载基金净值，也可导入数据包。" : "静态页面支持导入净值 JSON 或基金图表包。";
 if (cachedCloudList!==null) {
   $("data-mode").textContent="显示上次同步的基金清单。";

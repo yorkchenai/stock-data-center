@@ -121,8 +121,34 @@ main {
   min-width: 142px;
 }
 .symbol-field input {
-  width: 205px;
+  width: 244px;
   font-variant-numeric: tabular-nums;
+}
+.symbol-suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+  max-width: 720px;
+  margin-top: 10px;
+}
+.symbol-suggestions[hidden] {
+  display: none;
+}
+.symbol-suggestions button {
+  text-align: start;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.symbol-suggestions button:is(:hover, :focus-visible) {
+  background: var(--wash);
+}
+.symbol-suggestions small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
 }
 .query-bar select {
   min-width: 120px;

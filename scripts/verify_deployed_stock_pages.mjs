@@ -44,6 +44,15 @@ try {
   assert.equal(await page.locator("#stock-analysis").isVisible(), true);
   assert.equal(await page.locator("#kind").inputValue(), "auto");
   assert.equal(await picker.inputValue(), "day");
+  const symbol = page.locator("#symbol");
+  const suggestions = page.locator("#symbol-suggestions");
+  await symbol.fill("gzmt");
+  await suggestions.getByRole("button", { name: /贵州茅台.*sh600519/ }).waitFor();
+  await symbol.fill("沪指");
+  await suggestions.getByRole("button", { name: /上证指数.*sh000001/ }).waitFor();
+  await symbol.fill("000001");
+  await suggestions.getByRole("button", { name: /上证指数.*sh000001/ }).waitFor();
+  await suggestions.getByRole("button", { name: /平安银行.*sz000001/ }).waitFor();
   for (const [path, initialTheme, chosenTheme] of [
     ["funds.html", "day", "night"],
     ["etf.html", "night", "auto"],
@@ -58,7 +67,7 @@ try {
     if (chosenTheme !== "auto") assert.equal(await appearance(), chosenTheme);
   }
   assert.deepEqual(pageErrors, []);
-  console.log("Published mobile stock watchlist and theme pickers passed on the stock, fund and ETF pages.");
+  console.log("Published mobile stock lookup, watchlist and theme controls passed.");
 } finally {
   await browser.close();
 }

@@ -6,10 +6,10 @@
     <title>行情研究室 · 股票技术分析</title>
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-    <link rel="stylesheet" href="./style.css?v=stock-favorites-2" />
+    <link rel="stylesheet" href="./style.css?v=symbol-search-1" />
     <link rel="stylesheet" href="./sections.css?v=theme-picker-2" />
     <script src="./vendor/lightweight-charts-5.2.0.js" defer></script>
-    <script src="./app.mjs?v=stock-favorites-2" type="module"></script>
+    <script src="./app.mjs?v=symbol-search-1" type="module"></script>
     <script src="./theme.js?v=1"></script>
     <link rel="stylesheet" href="./theme.css?v=1">
   </head>
@@ -52,13 +52,14 @@
       <section id="stock-analysis" aria-label="行情分析">
       <form id="query-form" class="query-bar" aria-label="加载历史行情">
         <label class="symbol-field"
-          >股票 / 指数代码<input
+          >股票／指数名称、代码或首字母<input
             id="symbol"
             name="symbol"
             value="000688"
-            placeholder="如 600519、sh000001"
+            placeholder="如 贵州茅台、gzmt、沪指"
             required
-            maxlength="8"
+            maxlength="64"
+            aria-controls="symbol-suggestions"
             autocomplete="off"
             spellcheck="false"
         /></label>
@@ -78,6 +79,7 @@
         <button id="load" class="primary" type="submit">加载历史行情</button>
         <button id="demo" class="secondary" type="button">重载样本</button>
       </form>
+      <div id="symbol-suggestions" class="symbol-suggestions" role="group" aria-label="匹配的股票和指数" hidden></div>
       <p id="status" class="status" role="status" aria-live="polite">
         正在读取真实历史数据…
       </p>

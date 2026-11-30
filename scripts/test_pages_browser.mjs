@@ -284,6 +284,22 @@ try {
       await saved.nth(1).getByRole("button", { name: "移除 贵州茅台" }).click();
       assert.equal(await saved.count(), 1);
       await page.locator("#show-stock-analysis").click();
+
+      const symbolInput = page.locator("#symbol");
+      const suggestions = page.locator("#symbol-suggestions");
+      await symbolInput.fill("GZMT");
+      await suggestions.getByRole("button", { name: /贵州茅台.*sh600519/ }).waitFor();
+      await symbolInput.fill("科创板50");
+      await suggestions.getByRole("button", { name: /科创50.*sh000688/ }).waitFor();
+      await symbolInput.press("Enter");
+      await page.waitForFunction(() => document.querySelector("#instrument-name").textContent === "科创50");
+      assert.equal(await symbolInput.inputValue(), "sh000688");
+      await symbolInput.fill("000001");
+      await suggestions.getByRole("button", { name: /上证指数.*sh000001/ }).waitFor();
+      await suggestions.getByRole("button", { name: /平安银行.*sz000001/ }).waitFor();
+      await page.locator("#load").click();
+      assert.match(await page.locator("#status").textContent(), /多个标的/);
+      await symbolInput.fill("sh000688");
       assert.deepEqual(errors, [], "stock watchlist runtime errors");
     }
     // Explicit failure must leave old data clearly identified and show an error.

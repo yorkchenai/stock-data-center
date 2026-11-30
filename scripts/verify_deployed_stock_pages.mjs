@@ -101,13 +101,13 @@ try {
   await indexPage.getByRole("button",{name:"展开其余 8 个指数"}).click();
   const timestamps=await Promise.all(indices.map(async([id])=>{
     const card=indexPage.locator(`[data-index-quote="${id}"]`);
-    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富(?: · 待更新)?$/});
+    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富(?: · (?:待更新|最近快照))?$/});
     await timestamp.waitFor({timeout:30_000});
     assert.match(await card.locator("strong").innerText(),/^\d[\d,]*\.\d{2}$/);
     assert.match(await card.locator("p").innerText(),/%$/);
     return [id,await timestamp.innerText()];
   }));
-  console.log("Published index relay displayed:",JSON.stringify(timestamps));
+  console.log("Published mobile index quotes displayed:",JSON.stringify(timestamps));
   const desktop=await browser.newPage({viewport:{width:1440,height:900}});
   await desktop.addInitScript((records)=>localStorage.setItem("stock-data-center.market-indexes.v1",JSON.stringify(records)),
     indices.map(([id,name])=>({id,name})));
@@ -125,10 +125,11 @@ try {
   }));
   console.log("Published desktop index snapshots displayed:",JSON.stringify(snapshots));
   const history = await sectorHistory;
-  if (history?.ok()) {
+  const historyData = history?.ok() ? await history.json() : null;
+  if (historyData?.rows?.length>1 || historyData?.intraday?.trend?.length>1) {
     await indexPage.locator('[data-index-quote="90.BK1036"] canvas').waitFor({timeout:8_000});
   } else {
-    console.log(`Sector history did not respond successfully (${history?.status()??"timeout"}); quote displays verified.`);
+    console.log(`Sector history did not return enough points (${history?.status()??"timeout"}); quote displays verified.`);
   }
   console.log("Published mobile index board, stock lookup, watchlist and theme controls passed.");
 } finally {

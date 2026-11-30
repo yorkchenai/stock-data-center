@@ -8,7 +8,24 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  const picker = page.getByLabel("主题切换");
+  const appearance = () => page.locator("html").getAttribute("data-theme");
+
+  async function checkThemePicker() {
+    await picker.waitFor({ state: "visible" });
+    assert.equal(await picker.isEnabled(), true);
+    assert.equal(await picker.evaluate((control) => {
+      const bounds = control.getBoundingClientRect();
+      const nav = document.querySelector(".section-nav").getBoundingClientRect();
+      return bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= nav.top &&
+        document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2) === control;
+    }), true, "Theme picker must be visible and tappable above the navigation");
+  }
+
   assert.equal((await page.goto(url.href, { waitUntil: "domcontentloaded" })).status(), 200);
+  await checkThemePicker();
+  await picker.selectOption("day");
+  assert.equal(await appearance(), "day");
   const favorite = page.locator("#favorite-current-stock:enabled");
   await favorite.waitFor();
   assert.equal(await page.locator("#kind").inputValue(), "auto");
@@ -26,8 +43,22 @@ try {
   await saved.click();
   assert.equal(await page.locator("#stock-analysis").isVisible(), true);
   assert.equal(await page.locator("#kind").inputValue(), "auto");
+  assert.equal(await picker.inputValue(), "day");
+  for (const [path, initialTheme, chosenTheme] of [
+    ["funds.html", "day", "night"],
+    ["etf.html", "night", "auto"],
+  ]) {
+    const destination = new URL(path, url);
+    destination.search = url.search;
+    assert.equal((await page.goto(destination.href, { waitUntil: "domcontentloaded" })).status(), 200);
+    await checkThemePicker();
+    assert.equal(await picker.inputValue(), initialTheme);
+    await picker.selectOption(chosenTheme);
+    assert.equal(await picker.inputValue(), chosenTheme);
+    if (chosenTheme !== "auto") assert.equal(await appearance(), chosenTheme);
+  }
   assert.deepEqual(pageErrors, []);
-  console.log("Published mobile stock page defaults to auto and retains favorites after reload.");
+  console.log("Published mobile stock watchlist and theme pickers passed on the stock, fund and ETF pages.");
 } finally {
   await browser.close();
 }

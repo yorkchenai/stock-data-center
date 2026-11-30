@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="./style.css?v=theme-1">
-  <link rel="stylesheet" href="./sections.css?v=theme-1">
+  <link rel="stylesheet" href="./sections.css?v=theme-picker-2">
   <link rel="stylesheet" href="./funds/funds.css?v=theme-1">
   <script src="./vendor/lightweight-charts-5.2.0.js" defer></script>
   <script src="./funds/app.mjs?v=theme-1" type="module"></script>
@@ -23,8 +23,15 @@
       <a href="./funds.html" aria-current="page">场外基金</a>
       <a href="./etf.html">场内 ETF</a>
       <a class="portfolio-entry" data-theme-link href="https://sdc-fund-portfolio.finalnoodle2.chatgpt.site/">我的基金持仓</a>
-      <label class="appearance-switch">主题<select id="appearance-theme" title="自动按北京时间 08:00 和 18:00 切换"><option value="auto">自动</option><option value="day">白天</option><option value="night">夜间</option></select></label>
     </nav>
+    <label class="appearance-switch">
+      主题切换
+      <select id="appearance-theme" title="自动按北京时间 08:00 和 18:00 切换">
+        <option value="auto">自动</option>
+        <option value="day">白天</option>
+        <option value="night">夜间</option>
+      </select>
+    </label>
   </header>
   <main class="fund-main">
     <section id="fund-list" aria-labelledby="fund-list-title">

@@ -308,7 +308,7 @@ try {
   await themed.clock.pauseAt(new Date(beforeMorning.getTime() + 100));
   await themed.goto(localURL);
   const theme = () => themed.locator("html").getAttribute("data-theme");
-  const selector = themed.getByLabel("主题");
+  const selector = themed.getByLabel("主题切换");
   await themed.waitForFunction(() => document.querySelector("#quote-close").textContent.trim() !== "—");
   const dateRange = await themed.locator("#visible-range").textContent();
   assert.equal(await theme(), "night");

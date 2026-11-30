@@ -1,4 +1,5 @@
 import { fitChartWithMarkers, renderChartExtremes } from "./chart-extremes.mjs";
+import { chartPalette, chartTheme } from "../chart-theme.mjs";
 
 const percent = (value) => (value * 100).toFixed(2) + "%";
 
@@ -7,6 +8,13 @@ export function createDrawdownChart() {
   const report = document.getElementById("drawdown-values");
   const extremes = document.getElementById("drawdown-extremes");
   let chart, line, markers;
+
+  window.addEventListener("sdc-theme-change", () => {
+    if (!chart) return;
+    const palette = chartPalette();
+    chart.applyOptions(chartTheme(palette));
+    line.applyOptions({color:palette.drawdown});
+  });
 
   function display(points) {
     const LC = globalThis.LightweightCharts;
@@ -21,18 +29,18 @@ export function createDrawdownChart() {
       return;
     }
     if (!chart) {
+      const palette = chartPalette(), theme = chartTheme(palette);
       target.classList.remove("empty");
       target.replaceChildren();
       chart = LC.createChart(target,{
+        ...theme,
         autoSize:true,
-        layout:{background:{color:"#312638"},textColor:"#cbbdd1",attributionLogo:true},
-        grid:{vertLines:{color:"#44364e"},horzLines:{color:"#44364e"}},
-        timeScale:{borderColor:"#51415b",rightOffset:1,minBarSpacing:0.01},
-        rightPriceScale:{borderColor:"#51415b"},
+        layout:{...theme.layout,attributionLogo:true},
+        timeScale:{...theme.timeScale,rightOffset:1,minBarSpacing:0.01},
         localization:{locale:"zh-CN",priceFormatter:percent},
       });
       line = chart.addSeries(LC.LineSeries,{
-        color:"#f49eaa",lineWidth:2,priceLineVisible:false,lastValueVisible:false,
+        color:palette.drawdown,lineWidth:2,priceLineVisible:false,lastValueVisible:false,
       });
       chart.subscribeCrosshairMove(({time,seriesData})=>{
         const value = seriesData.get(line)?.value;

@@ -147,7 +147,7 @@ main {
 }
 .primary {
   background: var(--primary);
-  color: var(--ink);
+  color: var(--on-primary);
 }
 .primary:hover {
   background: var(--primary-hover);

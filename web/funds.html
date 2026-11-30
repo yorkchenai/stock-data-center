@@ -6,12 +6,14 @@
   <title>行情研究室 · 场外基金</title>
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./style.css?v=deep-plum-1">
-  <link rel="stylesheet" href="./sections.css?v=deep-plum-1">
-  <link rel="stylesheet" href="./funds/funds.css?v=deep-plum-1">
+  <link rel="stylesheet" href="./style.css?v=theme-1">
+  <link rel="stylesheet" href="./sections.css?v=theme-1">
+  <link rel="stylesheet" href="./funds/funds.css?v=theme-1">
   <script src="./vendor/lightweight-charts-5.2.0.js" defer></script>
-  <script src="./funds/app.mjs?v=home-screen-1" type="module"></script>
-  <script src="./funds/market-board.mjs" type="module"></script>
+  <script src="./funds/app.mjs?v=theme-1" type="module"></script>
+  <script src="./funds/market-board.mjs?v=theme-1" type="module"></script>
+  <script src="./theme.js?v=1"></script>
+  <link rel="stylesheet" href="./theme.css?v=1">
 </head>
 <body>
   <header class="app-header section-header">
@@ -20,7 +22,8 @@
       <a href="./">股票 / 指数</a>
       <a href="./funds.html" aria-current="page">场外基金</a>
       <a href="./etf.html">场内 ETF</a>
-      <a class="portfolio-entry" href="https://sdc-fund-portfolio.finalnoodle2.chatgpt.site/">我的基金持仓</a>
+      <a class="portfolio-entry" data-theme-link href="https://sdc-fund-portfolio.finalnoodle2.chatgpt.site/">我的基金持仓</a>
+      <label class="appearance-switch">主题<select id="appearance-theme" title="自动按北京时间 08:00 和 18:00 切换"><option value="auto">自动</option><option value="day">白天</option><option value="night">夜间</option></select></label>
     </nav>
   </header>
   <main class="fund-main">
@@ -59,7 +62,7 @@
           <div class="fund-controls" role="group" aria-label="基金列表范围">
             <button id="show-all" aria-pressed="true">全部基金</button>
             <button id="show-favorites" aria-pressed="false">自选基金</button>
-            <a id="sync-watchlist" class="file-control" href="https://sdc-fund-portfolio.finalnoodle2.chatgpt.site/watchlist/" rel="noreferrer">连接云端清单</a>
+            <a id="sync-watchlist" class="file-control" data-theme-link href="https://sdc-fund-portfolio.finalnoodle2.chatgpt.site/watchlist/" rel="noreferrer">连接云端清单</a>
           </div>
           <label>基金类型<select id="type-filter"><option value="">全部类型</option></select></label>
           <div class="fund-controls">

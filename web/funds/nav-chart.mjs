@@ -1,18 +1,31 @@
 import { navTimeline } from "./chart-data.mjs";
 import { fitChartWithMarkers, renderChartExtremes } from "./chart-extremes.mjs";
+import { chartPalette, chartTheme } from "../chart-theme.mjs";
 
 const formatted = (value)=>value.toFixed(4);
 const signedPercent = new Intl.NumberFormat("zh-CN",{
   style:"percent",signDisplay:"exceptZero",minimumFractionDigits:2,maximumFractionDigits:2,
 }).format;
-const navColor = "#e4bcf3";
-const returnColor = "#a6caff";
-const borderColor = "#51415b";
+function navChartTheme(palette) {
+  const theme = chartTheme(palette);
+  return {
+    ...theme,
+    leftPriceScale:{...theme.leftPriceScale,textColor:palette.nav},
+    rightPriceScale:{...theme.rightPriceScale,textColor:palette.returns},
+  };
+}
 
 export function createNavReturnChart({element, navReadout, returnReadout, navExtremes, returnExtremes, visibleRange, returnStatus}) {
   let chart, calendar, returns, returnMarkers, navLines = [];
   let navByDate = new Map(), returnByDate = new Map();
   let latestNav;
+  window.addEventListener("sdc-theme-change", () => {
+    if (!chart) return;
+    const palette = chartPalette();
+    chart.applyOptions(navChartTheme(palette));
+    for (const {line} of navLines) line.applyOptions({color:palette.nav});
+    returns?.applyOptions({color:palette.returns});
+  });
   function show(time) {
     const nav = navByDate.get(time);
     const gain = returnByDate.get(time);
@@ -36,16 +49,17 @@ export function createNavReturnChart({element, navReadout, returnReadout, navExt
     element.replaceChildren();
     visibleRange.textContent = returnStatus.textContent = "";
   }
-  function initialize(LC) {
+  function initialize(LC, palette) {
+    const theme = navChartTheme(palette);
     element.classList.remove("empty");
     element.replaceChildren();
     chart = LC.createChart(element,{
-      autoSize:true, layout:{background:{color:"#312638"},textColor:"#cbbdd1",attributionLogo:true},
-      grid:{vertLines:{color:"#44364e"},horzLines:{color:"#44364e"}},
-      timeScale:{borderColor,rightOffset:1,minBarSpacing:0.01},
-      leftPriceScale:{borderColor,minimumWidth:56,textColor:navColor},
-      rightPriceScale:{borderColor,minimumWidth:74,textColor:returnColor},
-      crosshair:{mode:LC.CrosshairMode.Magnet},
+      ...theme,
+      autoSize:true, layout:{...theme.layout,attributionLogo:true},
+      timeScale:{...theme.timeScale,rightOffset:1,minBarSpacing:0.01},
+      leftPriceScale:{...theme.leftPriceScale,minimumWidth:56},
+      rightPriceScale:{...theme.rightPriceScale,minimumWidth:74},
+      crosshair:{...theme.crosshair,mode:LC.CrosshairMode.Magnet},
       localization:{locale:"zh-CN",dateFormat:"yyyy-MM-dd"},
     });
     calendar = chart.addSeries(LC.LineSeries,{visible:false,priceScaleId:"calendar"});
@@ -68,7 +82,8 @@ export function createNavReturnChart({element, navReadout, returnReadout, navExt
       element.textContent = (groups.length || returnPoints.length) ? "图表库暂不可用。" : "所选日期暂无可用净值和累计收益率。";
       return notes;
     }
-    if (!chart) initialize(LC);
+    const palette = chartPalette();
+    if (!chart) initialize(LC,palette);
     const previous = keepViewport ? chart.timeScale().getVisibleLogicalRange() : null;
     chart.applyOptions({
       leftPriceScale:{visible:groups.length>0},
@@ -89,7 +104,7 @@ export function createNavReturnChart({element, navReadout, returnReadout, navExt
     const returnLabels = renderChartExtremes(returnPoints,returnExtremes,signedPercent);
     navLines = groups.map(({points:segment})=>{
       const line = chart.addSeries(LC.LineSeries,{
-        priceScaleId:"left",color:navColor,lineWidth:2,priceLineVisible:false,lastValueVisible:false,
+        priceScaleId:"left",color:palette.nav,lineWidth:2,priceLineVisible:false,lastValueVisible:false,
         priceFormat:{type:"price",precision:4,minMove:0.0001},pointMarkersVisible:segment.length===1,
       });
       line.setData(segment);
@@ -98,7 +113,7 @@ export function createNavReturnChart({element, navReadout, returnReadout, navExt
     });
     if (returnPoints.length) {
       returns = chart.addSeries(LC.LineSeries,{
-        priceScaleId:"right",color:returnColor,lineWidth:2,lineStyle:LC.LineStyle.LargeDashed,
+        priceScaleId:"right",color:palette.returns,lineWidth:2,lineStyle:LC.LineStyle.LargeDashed,
         priceLineVisible:false,lastValueVisible:false,
         priceFormat:{type:"custom",minMove:0.0001,formatter:signedPercent},
       });

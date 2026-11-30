@@ -295,6 +295,41 @@ try {
     assert.match(await page.locator("#status").textContent(), /未使用存档替代/);
     await context.close();
   }
+  const themeContext = await browser.newContext({ timezoneId: "America/Los_Angeles" });
+  const themed = await themeContext.newPage();
+  const themeErrors = [];
+  themed.on("pageerror", (error) => themeErrors.push(error.message));
+  const beforeMorning = new Date("2026-11-29T23:59:59.000Z");
+  await themed.clock.install({ time: beforeMorning });
+  await themed.clock.pauseAt(new Date(beforeMorning.getTime() + 100));
+  await themed.goto(localURL);
+  const theme = () => themed.locator("html").getAttribute("data-theme");
+  const selector = themed.getByLabel("主题");
+  await themed.waitForFunction(() => document.querySelector("#quote-close").textContent.trim() !== "—");
+  const dateRange = await themed.locator("#visible-range").textContent();
+  assert.equal(await theme(), "night");
+  await themed.clock.fastForward(900);
+  assert.equal(await theme(), "day");
+  assert.equal(await themed.locator("#visible-range").textContent(), dateRange);
+  await themed.clock.setSystemTime(new Date("2026-11-30T09:59:59.000Z"));
+  await themed.evaluate(() => window.dispatchEvent(new Event("focus")));
+  assert.equal(await theme(), "day");
+  await themed.clock.fastForward(1000);
+  assert.equal(await theme(), "night");
+  await selector.selectOption("day");
+  assert.equal(await theme(), "day");
+  const privateLink = new URL(await themed.getByRole("link", { name: "我的基金持仓" }).getAttribute("href"));
+  assert.equal(privateLink.searchParams.get("sdc-theme"), "day");
+  await themed.goto(localURL + "funds.html");
+  assert.equal(await theme(), "day");
+  assert.equal(await selector.inputValue(), "day");
+  await themed.goto(localURL + "etf.html?sdc-theme=auto&test=1");
+  assert.equal(await theme(), "night");
+  assert.equal(await selector.inputValue(), "auto");
+  assert.equal(new URL(themed.url()).search, "?test=1");
+  assert.deepEqual(themeErrors, []);
+  await themeContext.close();
+  report.theme = { automaticBeijingTime:true, persistManualChoice:true, navTransfer:true };
   await writeFile(
     path.join(output, "report.json"),
     JSON.stringify(report, null, 2),

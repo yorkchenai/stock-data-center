@@ -1,13 +1,13 @@
 import { FUND_CATEGORIES, FUND_CODE, MAX_FILE_BYTES, fundFreshness, normalizeFund, searchCatalog, shanghaiToday } from "./data.mjs";
 import { FUND_RISK_REFERENCE, PERIODS, analyzePerformance, periodReturn, periodStart, selectWindow } from "./performance.mjs";
 import { RISK_RATINGS, riskRating, riskRatingRange } from "./risk-ratings.mjs";
-import { createDrawdownChart } from "./charts.mjs?v=deep-plum-1";
+import { createDrawdownChart } from "./charts.mjs?v=theme-1";
 import { BUNDLE_BYTES, normalizeChartFile } from "./chart-data.mjs";
-import { createNavReturnChart } from "./nav-chart.mjs?v=deep-plum-1";
+import { createNavReturnChart } from "./nav-chart.mjs?v=theme-1";
 import { fetchFund, fetchFundDirectory, readPageData } from "./providers.mjs";
 import { watchValuation } from "./valuation.mjs";
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "../snapshot-client.mjs";
-import { consumeWatchlistSync, startWatchlistSync, watchlistSyncPending } from "./watchlist-sync.mjs?v=library-1";
+import { consumeWatchlistSync, startWatchlistSync, watchlistSyncPending } from "./watchlist-sync.mjs?v=theme-1";
 
 const $ = (id) => document.getElementById(id);
 function tag(name, text, attrs = {}) {

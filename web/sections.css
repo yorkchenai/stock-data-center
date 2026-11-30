@@ -29,6 +29,7 @@
 }
 @media (max-width: 640px) {
   .section-header {
+    position: relative;
     align-items: flex-start;
     justify-content: center;
     flex-direction: column;
@@ -37,6 +38,11 @@
   }
   .section-nav {
     width: 100%;
+  }
+  .section-nav .appearance-switch {
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-end: 15px;
   }
   .section-nav a {
     padding: 7px 8px;

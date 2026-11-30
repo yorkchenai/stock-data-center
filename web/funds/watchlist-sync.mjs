@@ -15,7 +15,8 @@ export function watchlistSyncPending() { return pendingRequest()!==null; }
 export function startWatchlistSync(managementUrl,replace=false,edit) {
   try {
     const nonce=crypto.randomUUID().replaceAll("-","");
-    const url=new URL("library/"+nonce+"/",managementUrl);
+    const destination=new URL("library/"+nonce+"/",managementUrl);
+    const url=window.SDCTheme?.link(destination) ?? destination;
     if (edit) url.hash="sdc-fund-edit="+encodeURIComponent(JSON.stringify(edit));
     sessionStorage.setItem(pendingKey,JSON.stringify({nonce,started:Date.now(),scrollY,action:edit?.action.kind}));
     if (replace) location.replace(url);

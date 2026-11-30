@@ -6,6 +6,10 @@ export const COLORS = {
   fall,
   candleRise: rise + "99",
   candleFall: fall + "99",
+  unfinishedRise: "#754759",
+  unfinishedFall: "#3b6359",
+  minutePrice: "#b2daff",
+  minuteAverage: "#f1c78f",
   histogramRise: "#d46673",
   histogramFall: "#3e9e90",
   MA5: "#f4b678",
@@ -23,6 +27,33 @@ export const COLORS = {
   ADX14: "#ebe0f7",
   "+DI": "#ff9ca3",
   "-DI": "#93dfb5",
+};
+export const DAY_COLORS = {
+  rise: "#ad3650",
+  fall: "#166d54",
+  candleRise: "#ad365099",
+  candleFall: "#166d5499",
+  unfinishedRise: "#f6c4d1",
+  unfinishedFall: "#b6dfcd",
+  histogramRise: "#ad3650",
+  histogramFall: "#168065",
+  minutePrice: "#275c8b",
+  minuteAverage: "#884b20",
+  MA5: "#9e5427",
+  MA10: "#366399",
+  MA20: "#855096",
+  MA60: "#27766b",
+  VOL5: "#a5592d",
+  VOL10: "#366399",
+  DIF: "#a5592d",
+  DEA: "#366399",
+  RSI6: "#936521",
+  RSI12: "#366399",
+  RSI14: "#8a559c",
+  RSI24: "#166d54",
+  ADX14: "#5a4a68",
+  "+DI": "#ad3650",
+  "-DI": "#166d54",
 };
 export const PANELS = [
   { title: "价格与均线", fields: ["MA5", "MA10", "MA20", "MA60"], height: 340, lineWidth: 1.5 },
@@ -46,7 +77,7 @@ export function linePoints(rows, field) {
   );
 }
 
-export function seriesData(rows) {
+export function seriesData(rows, colors = COLORS) {
   const lines = {};
   for (const panel of PANELS) {
     for (const field of panel.fields) lines[field] = linePoints(rows, field);
@@ -59,23 +90,23 @@ export function seriesData(rows) {
       low: row.low,
       close: row.close,
       ...(row.period_state === "forming" || row.period_state === "incomplete" ? {
-        color: row.close >= row.open ? "#754759" : "#3b6359",
-        borderColor: row.close >= row.open ? rise : fall,
-        wickColor: row.close >= row.open ? rise : fall,
+        color: row.close >= row.open ? colors.unfinishedRise : colors.unfinishedFall,
+        borderColor: row.close >= row.open ? colors.rise : colors.fall,
+        wickColor: row.close >= row.open ? colors.rise : colors.fall,
       } : {}),
     })),
     // volume_lots and VOL lines are already in lots. No conversion is applied here.
     volume: rows.map((row) => ({
       time: chartTime(row),
       value: row.volume_lots,
-      color: row.close >= row.open ? COLORS.histogramRise : COLORS.histogramFall,
+      color: row.close >= row.open ? colors.histogramRise : colors.histogramFall,
     })),
     macd: rows.map((row) =>
       Number.isFinite(row.MACD_hist)
         ? {
             time: chartTime(row),
             value: row.MACD_hist,
-            color: row.MACD_hist >= 0 ? COLORS.histogramRise : COLORS.histogramFall,
+            color: row.MACD_hist >= 0 ? colors.histogramRise : colors.histogramFall,
           }
         : { time: chartTime(row) },
     ),

@@ -20,7 +20,7 @@
   padding: 7px 11px; min-height: 36px; border: 1px solid var(--line); border-radius: 5px;
   color: var(--ink); background: var(--surface); font-size: 14px;
 }
-.fund-main button.primary {background: var(--primary); border-color: transparent; color: var(--ink);}
+.fund-main button.primary {background: var(--primary); border-color: transparent; color: var(--on-primary);}
 .fund-main button[aria-pressed="true"] {background: var(--wash); border-color: var(--control-edge); color: var(--ink);}
 .file-control {display: inline-flex; align-items: center; position: relative; cursor: pointer; white-space: nowrap;}
 .file-control input {position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer;}

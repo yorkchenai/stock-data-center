@@ -1,4 +1,5 @@
-import { COLORS, PANELS, chartTime, dateKey, formatValue, linePoints, seriesData } from "./data.mjs";
+import { COLORS, DAY_COLORS, PANELS, chartTime, dateKey, formatValue, linePoints, seriesData } from "./data.mjs?v=theme-1";
+import { chartPalette, chartTheme } from "./chart-theme.mjs";
 import { fetchHistory } from "./providers.mjs";
 import { STOCK_ANALYSIS_START } from "./engine.mjs";
 import { aggregatePeriods, fetchMinutes, hasFullMinuteSession, marketClock, minuteFreshness, nextMinuteRefresh } from "./timeframes.mjs";
@@ -159,25 +160,26 @@ const periodStates = {
   forming: "未完成周期", incomplete: "日线数据不完整", unverified: "完整性未核实",
 };
 
+const readStockColors = () => document.documentElement?.dataset?.theme === "day" ? DAY_COLORS : COLORS;
+let colors = readStockColors();
+const initialTheme = chartTheme(chartPalette());
 const chart = LC.createChart(elements.chart, {
+  ...initialTheme,
   autoSize: true,
   layout: {
-    background: { type: LC.ColorType.Solid, color: "#312638" },
-    textColor: "#cbbdd1",
+    ...initialTheme.layout,
     fontFamily: "ui-monospace, SFMono-Regular, monospace",
     fontSize: 11,
     attributionLogo: false,
-    panes: { enableResize: false, separatorColor: "#51415b" },
+    panes: { ...initialTheme.layout.panes, enableResize: false },
   },
-  grid: { vertLines: { color: "#44364e" }, horzLines: { color: "#44364e" } },
   crosshair: {
+    ...initialTheme.crosshair,
     mode: LC.CrosshairMode.Normal,
-    vertLine: { color: "#947b9e", labelBackgroundColor: "#6a4c7a" },
-    horzLine: { color: "#a88db3", labelBackgroundColor: "#6a4c7a" },
   },
-  rightPriceScale: { borderColor: "#51415b", minimumWidth: 76 },
+  rightPriceScale: { ...initialTheme.rightPriceScale, minimumWidth: 76 },
   timeScale: {
-    borderColor: "#51415b",
+    ...initialTheme.timeScale,
     rightOffset: 2,
     timeVisible: false,
     tickMarkFormatter: (time) => typeof time === "number" ? minuteTimeLabel(time) : null,
@@ -189,17 +191,17 @@ const chart = LC.createChart(elements.chart, {
   },
 });
 const common = { priceLineVisible: false, lastValueVisible: false };
+const candleColors = () => ({
+  upColor: colors.candleRise, downColor: colors.candleFall,
+  borderUpColor: colors.rise, borderDownColor: colors.fall,
+  wickUpColor: colors.rise, wickDownColor: colors.fall,
+});
 const candles = chart.addSeries(
   LC.CandlestickSeries,
   {
     ...common,
-    upColor: COLORS.candleRise,
-    downColor: COLORS.candleFall,
+    ...candleColors(),
     borderVisible: true,
-    borderUpColor: COLORS.rise,
-    borderDownColor: COLORS.fall,
-    wickUpColor: COLORS.rise,
-    wickDownColor: COLORS.fall,
   },
   0,
 );
@@ -214,6 +216,11 @@ const macd = chart.addSeries(
   2,
 );
 const lines = new Map();
+const lineLabels = new Map();
+function setLegendColor(label, color) {
+  label.style.setProperty("--series-color", color);
+  label.style.color = color;
+}
 const legendElements = [];
 for (const [index, panel] of PANELS.entries()) {
   const legend = document.createElement("div");
@@ -227,7 +234,7 @@ for (const [index, panel] of PANELS.entries()) {
       LC.LineSeries,
       {
         ...common,
-        color: COLORS[field],
+        color: colors[field],
         lineWidth: panel.lineWidth ?? 1,
         priceFormat: {
           type: "price",
@@ -240,8 +247,8 @@ for (const [index, panel] of PANELS.entries()) {
     lines.set(field, series);
     const toggle = document.createElement("label");
     toggle.className = "legend-field";
-    toggle.style.setProperty("--series-color", COLORS[field]);
-    toggle.style.color = COLORS[field];
+    lineLabels.set(field, toggle);
+    setLegendColor(toggle, colors[field]);
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.checked = true;
@@ -264,15 +271,14 @@ for (const [index, panel] of PANELS.entries()) {
   legendElements.push(legend);
 }
 const minutePrice = chart.addSeries(LC.LineSeries, {
-  ...common, color: "#b2daff", lineWidth: 1.5, visible: false,
+  ...common, color: colors.minutePrice, lineWidth: 1.5, visible: false,
 }, 0);
 const minuteAverage = chart.addSeries(LC.LineSeries, {
-  ...common, color: "#f1c78f", lineWidth: 1.5, visible: false,
+  ...common, color: colors.minuteAverage, lineWidth: 1.5, visible: false,
 }, 0);
 const averageLegend = document.createElement("label");
 averageLegend.className = "legend-field";
-averageLegend.style.color = "#f1c78f";
-averageLegend.style.setProperty("--series-color", "#f1c78f");
+setLegendColor(averageLegend, colors.minuteAverage);
 averageLegend.hidden = true;
 const averageCheckbox = document.createElement("input");
 averageCheckbox.type = "checkbox";
@@ -295,15 +301,13 @@ for (const [index, pane] of chart.panes().entries()) {
     scaleMargins: { top: index === 0 ? 0.18 : 0.3, bottom: 0.1 },
   });
 }
-for (const level of [30, 50, 70]) {
-  lines.get("RSI14").createPriceLine({
-    price: level,
-    color: "#947b9e",
-    lineWidth: 1,
-    lineStyle: LC.LineStyle.Dashed,
-    axisLabelVisible: false,
-  });
-}
+const rsiLevels = [30, 50, 70].map((level) => lines.get("RSI14").createPriceLine({
+  price: level,
+  color: initialTheme.crosshair.vertLine.color,
+  lineWidth: 1,
+  lineStyle: LC.LineStyle.Dashed,
+  axisLabelVisible: false,
+}));
 
 const closeMarkers = ["max", "min"].map((kind) => {
   const marker = document.createElement("div");
@@ -471,7 +475,7 @@ function renderRows(rows, { keepRange = false } = {}) {
   const shift = followLatest ? Math.max(0, rows.length - state.rows.length) : 0;
   state.rows = rows;
   state.byDate = new Map(rows.map((row) => [chartTime(row), row]));
-  const data = seriesData(rows);
+  const data = seriesData(rows, colors);
   candles.setData(minute ? [] : data.candles);
   minutePrice.setData(minute ? linePoints(rows, "close") : []);
   minuteAverage.setData(minute ? linePoints(rows, "average") : []);
@@ -479,7 +483,7 @@ function renderRows(rows, { keepRange = false } = {}) {
   macd.setData(data.macd);
   for (const [field, series] of lines) series.setData(data.lines[field]);
   periodMarkers.setMarkers(rows.filter((row) => row.period_state === "forming").map((row) => ({
-    time: row.date, position: "aboveBar", shape: "circle", color: "#f1c78f", size: 1, text: "未完成",
+    time: row.date, position: "aboveBar", shape: "circle", color: colors.minuteAverage, size: 1, text: "未完成",
   })));
   if (!rows.length) {
     closeExtremes = [];
@@ -490,6 +494,22 @@ function renderRows(rows, { keepRange = false } = {}) {
   else setRange(minute ? "all" : "244");
   renderVisibleRange(chart.timeScale().getVisibleLogicalRange());
 }
+
+window.addEventListener("sdc-theme-change", () => {
+  const palette = chartPalette();
+  chart.applyOptions(chartTheme(palette));
+  colors = readStockColors();
+  candles.applyOptions(candleColors());
+  for (const [field, series] of lines) {
+    series.applyOptions({ color: colors[field] });
+    setLegendColor(lineLabels.get(field), colors[field]);
+  }
+  minutePrice.applyOptions({ color: colors.minutePrice });
+  minuteAverage.applyOptions({ color: colors.minuteAverage });
+  setLegendColor(averageLegend, colors.minuteAverage);
+  for (const level of rsiLevels) level.applyOptions({ color: palette.cursor });
+  if (state.rows.length) renderRows(state.rows, { keepRange: true });
+});
 
 function displayDataset(dataset) {
   if (!dataset.rows?.length) throw new Error("所选区间没有行情记录");

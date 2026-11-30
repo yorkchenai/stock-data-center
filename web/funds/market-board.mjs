@@ -122,4 +122,5 @@ function refreshVisible() {
 const observation=new MutationObserver(refreshVisible);
 observation.observe(list,{attributes:true,attributeFilter:["hidden"]});
 observation.observe(detail,{attributes:true,attributeFilter:["hidden"]});
+window.addEventListener("sdc-theme-change", () => { if (!list.hidden && detail.hidden) render(); });
 if (!new URLSearchParams(location.search).has("fund")) refreshVisible();

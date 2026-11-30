@@ -1,0 +1,64 @@
+:root {
+  --on-primary: #f8eff9;
+  --chart-grid: #44364e;
+  --chart-crosshair: #947b9e;
+  --chart-crosshair-horizontal: #a88db3;
+  --chart-badge: #6a4c7a;
+  --chart-drawdown: #f49eaa;
+}
+
+:root[data-theme="day"] {
+  color-scheme: light;
+  --bg: #f5f1f7;
+  --ink: #2f2435;
+  --muted: #6d6073;
+  --header: #efe5f2;
+  --surface: #fffcff;
+  --surface-raised: #f2eaf4;
+  --surface-overlay: #fffcfff6;
+  --wash: #eaddf0;
+  --line: #e0d4e4;
+  --control-edge: #cbb8d2;
+  --accent: #754680;
+  --teal: #754680;
+  --primary: #6c4177;
+  --primary-hover: #5a3564;
+  --on-primary: #fff;
+  --rise: #ad3650;
+  --fall: #166d54;
+  --positive: var(--rise);
+  --negative: var(--fall);
+  --warning: #884b20;
+  --nav-series: #824995;
+  --return-series: #366399;
+  --chart-grid: #ebe2ee;
+  --chart-crosshair: #8a7596;
+  --chart-crosshair-horizontal: #8a7596;
+  --chart-badge: #6c4177;
+  --chart-drawdown: #ad3650;
+}
+
+.appearance-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  color: var(--muted);
+  font-size: .875rem;
+  white-space: nowrap;
+}
+
+.appearance-switch select {
+  min-height: 2.15rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: .3rem .4rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.appearance-switch select:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}

@@ -4,7 +4,7 @@ import { fetchHistory } from "./providers.mjs";
 import { STOCK_ANALYSIS_START } from "./engine.mjs";
 import { aggregatePeriods, fetchMinutes, hasFullMinuteSession, marketClock, minuteFreshness, nextMinuteRefresh } from "./timeframes.mjs";
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "./snapshot-client.mjs";
-import { initStockWatchlist } from "./stock-watchlist.mjs?v=1";
+import { initStockWatchlist } from "./stock-watchlist.mjs?v=2";
 
 const isPages = document.documentElement?.dataset?.mode === "pages";
 let calendarPromise;
@@ -76,6 +76,7 @@ const state = {
   timer: null,
   viewGeneration: 0,
 };
+elements.kind.value = "auto";
 const detailGroups = [
   [
     "价格与均线",
@@ -528,7 +529,6 @@ function displayDataset(dataset) {
   elements["instrument-code"].textContent =
     `${symbol} · ${instrument.kind === "index" ? "指数" : "A股股票"}`;
   elements.symbol.value = symbol;
-  elements.kind.value = instrument.kind;
   elements.start.value = dataset.requested_start;
   elements.end.value = dataset.requested_end;
   if (isPages && snapshotsEnabled && dataset.snapshot) {
@@ -911,9 +911,11 @@ elements["query-form"].addEventListener("submit", (event) => {
     displayDataset(result);
   }, "正在从行情源加载历史并读取指标结果，请稍候…");
 });
-elements.demo.addEventListener("click", () =>
-  runLoad(async () => displayDataset(await loadDemo())),
-);
+elements.demo.addEventListener("click", () => runLoad(async () => {
+  const dataset = await loadDemo();
+  elements.kind.value = "auto";
+  displayDataset(dataset);
+}));
 elements["locate-form"].addEventListener("submit", (event) => {
   event.preventDefault();
   const value = elements["locate-date"].value;
@@ -951,7 +953,7 @@ const watchlist = initStockWatchlist({
         current.kind === instrument.kind) return;
     if (!isPages && !state.dataset?.live_analysis) return "请打开在线行情页加载这个标的。";
     elements.symbol.value = instrument.market + instrument.code;
-    elements.kind.value = instrument.kind;
+    elements.kind.value = "auto";
     elements["query-form"].requestSubmit();
   },
 });

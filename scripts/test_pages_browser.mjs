@@ -151,6 +151,7 @@ try {
       await page.locator("#data-timestamp").textContent(),
       /非最新行情/,
     );
+    assert.equal(await page.locator("#kind").inputValue(), "auto");
     assert.equal(await page.locator(".pane-legend").count(), 5);
     const paneHeights = await page.evaluate(()=>window.stockChart.panes().map((pane)=>pane.getHeight()));
     const oldHeight = Math.min(1100,Math.max(mobile ? 790 : 770,height-300));
@@ -192,6 +193,7 @@ try {
       await page.locator("#instrument-name").textContent(),
       "科创50",
     );
+    assert.equal(await page.locator("#kind").inputValue(), "auto");
     assert.equal(await page.locator('[data-timeframe="day"]').getAttribute("aria-pressed"), "true");
     const candles = () => page.evaluate(() => window.stockChart.panes()[0].getSeries()[0].data());
     const daily = await candles();
@@ -256,7 +258,8 @@ try {
       ...layout,
     });
     if (mobile) {
-      await page.locator("#favorite-current-stock").click();
+      await page.getByRole("button", { name: "加入自选股", exact: true }).click();
+      assert.equal(await page.getByRole("button", { name: "已加入自选股", exact: true }).count(), 1);
       await page.locator("#show-stock-watchlist").click();
       assert.equal(await page.locator("#stock-analysis").isVisible(), false);
       const saved = page.locator("#stock-watchlist-items li");
@@ -275,6 +278,7 @@ try {
       await saved.nth(1).getByRole("button", { name: "sh600519", exact: true }).click();
       await page.waitForFunction(() => document.querySelector("#instrument-name").textContent === "贵州茅台");
       assert.equal(await page.locator("#stock-analysis").isVisible(), true);
+      assert.equal(await page.locator("#kind").inputValue(), "auto");
       await page.locator("#show-stock-watchlist").click();
       assert.match(await saved.nth(1).textContent(), /贵州茅台.*sh600519/);
       await saved.nth(1).getByRole("button", { name: "移除 贵州茅台" }).click();

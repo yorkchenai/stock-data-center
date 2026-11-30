@@ -211,6 +211,10 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Verify the published stock watchlist on mobile
+        run: |
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
+          node scripts/verify_deployed_stock_pages.mjs
       - name: Verify the live fund page and valuation refresh behavior
         run: |
           export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"

@@ -63,7 +63,7 @@ export function initStockWatchlist({ open }) {
     const isFavorite = current ? contains(current) : false;
     currentButton.disabled = !current;
     currentButton.setAttribute("aria-pressed", String(isFavorite));
-    currentButton.textContent = isFavorite ? "已自选" : "添加自选";
+    currentButton.textContent = isFavorite ? "已加入自选股" : "加入自选股";
     items.replaceChildren(...list.map((entry) => {
       const item = document.createElement("li");
       const identity = document.createElement("div");

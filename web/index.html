@@ -6,10 +6,10 @@
     <title>行情研究室 · 股票技术分析</title>
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-    <link rel="stylesheet" href="./style.css?v=theme-1" />
+    <link rel="stylesheet" href="./style.css?v=stock-favorites-2" />
     <link rel="stylesheet" href="./sections.css?v=theme-1" />
     <script src="./vendor/lightweight-charts-5.2.0.js" defer></script>
-    <script src="./app.mjs?v=theme-1" type="module"></script>
+    <script src="./app.mjs?v=stock-favorites-2" type="module"></script>
     <script src="./theme.js?v=1"></script>
     <link rel="stylesheet" href="./theme.css?v=1">
   </head>
@@ -35,7 +35,7 @@
           <label class="symbol-field" for="stock-watchlist-symbol">股票 / 指数代码
             <input id="stock-watchlist-symbol" placeholder="如 600519、sh000001" required maxlength="8" autocomplete="off" spellcheck="false" />
           </label>
-          <button class="primary" type="submit">添加自选</button>
+          <button class="primary" type="submit">加入自选股</button>
         </form>
         <p id="stock-watchlist-status" class="stock-watchlist-note" role="status"></p>
         <p id="stock-watchlist-empty" class="stock-watchlist-note">输入代码，或从行情分析页添加当前标的。</p>
@@ -57,7 +57,7 @@
         /></label>
         <label
           >类型<select id="kind" name="kind">
-            <option value="auto">自动识别</option>
+            <option value="auto" selected>自动识别</option>
             <option value="stock">A 股股票</option>
             <option value="index">股票指数</option>
           </select></label
@@ -76,10 +76,12 @@
       </p>
       <section class="instrument-summary" aria-label="当前标的">
         <div class="instrument">
-          <h1 id="instrument-name">科创50</h1>
+          <div class="instrument-heading">
+            <h1 id="instrument-name">科创50</h1>
+            <button id="favorite-current-stock" class="stock-watchlist-button" type="button" aria-pressed="false" disabled>加入自选股</button>
+          </div>
           <span id="instrument-code">sh000688 · 指数</span>
-          <button id="favorite-current-stock" class="stock-watchlist-button" type="button" aria-pressed="false" disabled>添加自选</button>
-          <span id="favorite-current-status" class="stock-watchlist-note" role="status"></span>
+          <p id="favorite-current-status" class="stock-watchlist-note" role="status"></p>
         </div>
         <div class="quote">
           <span class="caption" id="quote-caption">所选交易日收盘</span

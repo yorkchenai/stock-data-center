@@ -178,8 +178,15 @@ main {
   gap: 36px;
   margin-bottom: 20px;
 }
+.instrument-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-bottom: 6px;
+}
 .instrument h1 {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 26px;
   font-weight: 650;
   letter-spacing: -0.03em;
@@ -822,4 +829,5 @@ main {
 .stock-watchlist-quote { text-align: right; font-variant-numeric: tabular-nums; }
 .stock-watchlist-items .stock-rise { color: var(--rise); }
 .stock-watchlist-items .stock-fall { color: var(--fall); }
-#favorite-current-stock { margin-top: 6px; }
+#favorite-current-stock { color: var(--accent); white-space: nowrap; }
+#favorite-current-status { margin: 4px 0 0; }

@@ -89,6 +89,7 @@ try {
   await indexPage.addInitScript((records)=>localStorage.setItem("stock-data-center.market-indexes.v1",JSON.stringify(records)),
     indices.map(([id,name])=>({id,name})));
   await indexPage.route("https://push2his.eastmoney.com/**",(route)=>route.abort());
+  await indexPage.route("https://push2.eastmoney.com/**",(route)=>route.abort());
   await indexPage.route("https://proxy.finance.qq.com/**",(route)=>route.abort());
   const funds=new URL("funds.html",url);
   funds.search=url.search;
@@ -96,7 +97,7 @@ try {
   await indexPage.getByRole("button",{name:"展开其余 8 个指数"}).click();
   const timestamps=await Promise.all(indices.map(async([id])=>{
     const card=indexPage.locator(`[data-index-quote="${id}"]`);
-    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富/});
+    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富(?: · 待更新)?$/});
     await timestamp.waitFor({timeout:30_000});
     assert.match(await card.locator("strong").innerText(),/^\d[\d,]*\.\d{2}$/);
     assert.match(await card.locator("p").innerText(),/%$/);
@@ -104,6 +105,22 @@ try {
   }));
   await indexPage.locator('[data-index-quote="90.BK1036"] canvas').waitFor({timeout:20_000});
   console.log("Published index relay displayed:",JSON.stringify(timestamps));
+  const desktop=await browser.newPage({viewport:{width:1440,height:900}});
+  await desktop.addInitScript((records)=>localStorage.setItem("stock-data-center.market-indexes.v1",JSON.stringify(records)),
+    indices.map(([id,name])=>({id,name})));
+  await desktop.route(/\/api\/index-market\?|https:\/\/(?:push2his\.eastmoney\.com|push2\.eastmoney\.com|proxy\.finance\.qq\.com)\//,
+    (route)=>route.abort());
+  await desktop.goto(funds.href,{waitUntil:"domcontentloaded"});
+  await desktop.getByRole("button",{name:"展开其余 8 个指数"}).click();
+  const snapshots=await Promise.all(indices.map(async ([id])=>{
+    const card=desktop.locator(`[data-index-quote="${id}"]`);
+    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富 · 最近快照/});
+    await timestamp.waitFor({timeout:15_000});
+    assert.match(await card.locator("strong").innerText(),/^\d[\d,]*\.\d{2}$/);
+    assert.match(await card.locator("p").innerText(),/%$/);
+    return [id,await timestamp.innerText()];
+  }));
+  console.log("Published desktop index snapshots displayed:",JSON.stringify(snapshots));
   console.log("Published mobile index board, stock lookup, watchlist and theme controls passed.");
 } finally {
   await browser.close();

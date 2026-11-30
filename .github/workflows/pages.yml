@@ -28,6 +28,8 @@ on:
         ".github/pages-worker-build.json",
       ]
   workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * 1-5"
 permissions:
   contents: read
 env:
@@ -124,10 +126,11 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python -m stock_analysis.pages --output work/pages-site --snapshot-service "$SNAPSHOT_SERVICE" \
             --snapshot-reference .github/pages-worker-build.json
+          python scripts/refresh_pages_market_quotes.py "$SNAPSHOT_SERVICE" "$PAGES_URL" work/pages-site/funds/market-index-snapshot.json
           cd work/pages-site
           jq -e --arg sha "$GITHUB_SHA" '.commit_sha == $sha and .schema_version == 1' build-info.json
           sha256sum build-info.json index.html app.mjs data.mjs timeframes.mjs style.css sections.css etf.html stock-watchlist.mjs symbol-search.mjs symbol-catalog.json theme.js theme.css chart-theme.mjs funds.html funds/app.mjs funds/charts.mjs funds/nav-chart.mjs funds/market-board.mjs funds/valuation.mjs funds/valuation-source.mjs \
-            top-time-axis.mjs funds/funds.css funds/market-index-catalog.json funds/market-quotes.mjs fund-benchmark-disclosures.json fund-config.json calendar.json > release-sha256.txt
+            top-time-axis.mjs funds/funds.css funds/market-index-catalog.json funds/market-index-snapshot.json funds/market-quotes.mjs fund-benchmark-disclosures.json fund-config.json calendar.json > release-sha256.txt
           echo "files_sha=$(sha256sum release-sha256.txt | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Check worker inputs and Pages CORS before uploading
         run: |

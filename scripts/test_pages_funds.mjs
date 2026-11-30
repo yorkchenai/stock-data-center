@@ -125,6 +125,39 @@ try {
   } finally {
     await marketPage.close();
   }
+  const desktopIndexPage = await browser.newPage({viewport:{width:1440,height:900}});
+  try {
+    await desktopIndexPage.clock.install({time:new Date("2026-11-30T02:00:00Z")});
+    await desktopIndexPage.addInitScript(() => localStorage.setItem("stock-data-center.market-indexes.v1",JSON.stringify([
+      {id:"90.BK1036",name:"半导体"},{id:"2.931865",name:"中证半导"},
+    ])));
+    await desktopIndexPage.route(origin+"funds.html**",(route)=>route.fulfill({contentType:"text/html",
+      body:file.replace(/ data-analysis-origin="[^"]+"/,"").replace("<html ",'<html data-analysis-origin="https://index.test" ')}));
+    await desktopIndexPage.route("https://index.test/**",(route)=>route.abort());
+    await desktopIndexPage.route("https://push2his.eastmoney.com/**",(route)=>route.abort());
+    await desktopIndexPage.route("https://push2.eastmoney.com/**",(route)=>{
+      const url=new URL(route.request().url());
+      if (!url.pathname.endsWith("/ulist.np/get")) return route.abort();
+      return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{data:{diff:[
+        {f13:90,f12:"BK1036",f2:120,f18:100,f124:1796004000},
+      ]}}});
+    });
+    await desktopIndexPage.route(origin+"funds/market-index-snapshot.json",(route)=>route.fulfill({json:{
+      version:1,quotes:[
+        {id:"90.BK1036",close:110,previousClose:100,asOf:1796003940000},
+        {id:"2.931865",close:90,previousClose:100,asOf:1796003940000},
+      ],
+    }}));
+    await desktopIndexPage.goto(origin+"funds.html");
+    const direct=desktopIndexPage.locator('[data-index-quote="90.BK1036"]');
+    const cached=desktopIndexPage.locator('[data-index-quote="2.931865"]');
+    await direct.getByText("120.00",{exact:true}).waitFor();
+    await cached.getByText("90.00",{exact:true}).waitFor();
+    assert.match(await direct.locator("small").textContent(),/10:00 · 东方财富$/);
+    assert.match(await cached.locator("small").textContent(),/09:59 · 东方财富 · 最近快照$/);
+  } finally {
+    await desktopIndexPage.close();
+  }
   for (const [width,height,mobile] of [[1440,900,false],[390,844,true]]) {
     const context = await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile});
     await context.route("https://push2his.eastmoney.com/api/qt/ulist.np/get**",(route)=>

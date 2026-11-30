@@ -2,7 +2,7 @@ import { validDate } from "../engine.mjs";
 import { eastmoneyURL, fetchTencent } from "../providers.mjs";
 import { marketClock } from "../timeframes.mjs";
 import { shanghaiToday } from "./data.mjs";
-import { fetchMarketQuotes, fetchRelayIndexHistory } from "./market-quotes.mjs?v=index-relay-2";
+import { eastmoneyIndexHosts, fetchMarketQuotes, fetchRelayIndexHistory, readIndexSnapshot } from "./market-quotes.mjs?v=index-relay-3";
 
 const {analysisOrigin,portfolioApp}=document.documentElement.dataset;
 const relayOrigin=portfolioApp==="true" ? location.origin : analysisOrigin;
@@ -24,6 +24,7 @@ const picker = $("index-picker"), toggle = $("index-search-toggle"), input = $("
 const results = $("index-options"), status = $("index-search-status");
 const quotes = new Map();
 const liveQuotes = new Map(), failedQuotes = new Set();
+let snapshotQuotes = new Map(), snapshotRequest;
 const interval = 60_000;
 const quoteStatus = $("index-quote-status");
 let calendar, timer, pending;
@@ -69,16 +70,18 @@ async function loadIndex(id) {
     const url = new URL(eastmoneyURL(instrument,start,end));
     url.searchParams.set("secid",id);
     url.searchParams.set("lmt","40");
-    const {data} = await readJSON(url);
-    if (data?.code !== code || data.market !== Number(market) || !data.klines?.length)
-      throw new Error("指数行情缺失");
-    const rows = data.klines.map((line) => {
-      const [rawDate,,rawClose] = line.split(",");
-      const date = validDate(rawDate), close = Number(rawClose);
-      if (date < start || date > end || !Number.isFinite(close) || close <= 0)
-        throw new Error("指数行情有误");
-      return {date,close};
-    }).sort((a,b) => a.date.localeCompare(b.date));
+    const rows = await Promise.any(eastmoneyIndexHosts.map(async (host) => {
+      const {data} = await readJSON(new URL(url.pathname+url.search,host));
+      if (data?.code !== code || data.market !== Number(market) || !data.klines?.length)
+        throw new Error("指数行情缺失");
+      return data.klines.map((line) => {
+        const [rawDate,,rawClose] = line.split(",");
+        const date = validDate(rawDate), close = Number(rawClose);
+        if (date < start || date > end || !Number.isFinite(close) || close <= 0)
+          throw new Error("指数行情有误");
+        return {date,close};
+      }).sort((a,b) => a.date.localeCompare(b.date));
+    }));
     return {rows,source:"东方财富"};
   } catch (error) {
     if (!/^(?:1\.000|0\.399)\d{3}$/.test(id)) throw error;
@@ -121,7 +124,10 @@ function renderQuote(element,id) {
   const rows = quote?.rows??[];
   const daily = rows.at(-1), intraday = liveQuotes.get(id);
   const minute = quote?.intraday;
-  const newest = intraday && (!minute || intraday.date+intraday.time>=minute.date+minute.time) ? intraday : minute;
+  const snapshot = snapshotQuotes.get(id);
+  const timestampKey = (item) => item ? item.date+item.time : "";
+  const current = timestampKey(intraday)>=timestampKey(minute) ? intraday : minute;
+  const newest = timestampKey(snapshot)>timestampKey(current) ? snapshot : current;
   const live = newest && (!daily || newest.date>=daily.date) ? newest : null;
   const latest = live??daily;
   if (!latest) {
@@ -144,10 +150,10 @@ function renderQuote(element,id) {
     }
   }
   const clock = marketClock(calendar);
-  const delayed = failedQuotes.has(id) || clock.dataDate>latest.date ||
-    (clock.phase==="trading" && (!live || Date.now()-(live.asOf??Date.parse(`${live.date}T${live.time}:00+08:00`))>180_000));
+  const delayed = !live?.snapshot && (failedQuotes.has(id) || clock.dataDate>latest.date ||
+    (clock.phase==="trading" && (!live || Date.now()-(live.asOf??Date.parse(`${live.date}T${live.time}:00+08:00`))>180_000)));
   const timestamp = live ? `${live.date} ${live.time} · 东方财富` : `${daily.date} · ${quote.source}日线`;
-  element.append(node("small",timestamp+(delayed?" · 待更新":"")));
+  element.append(node("small",timestamp+(live?.snapshot?" · 最近快照":delayed?" · 待更新":"")));
 }
 
 function updateCard(id) {
@@ -192,6 +198,13 @@ function render() {
 
 function refresh() {
   render();
+  if (analysisOrigin && portfolioApp!=="true" && !snapshotRequest) {
+    snapshotRequest = readJSON(new URL("./market-index-snapshot.json",import.meta.url))
+      .then((data)=>{
+        snapshotQuotes = readIndexSnapshot(data);
+        for (const {id} of visibleIndexes()) updateCard(id);
+      }).catch(()=>{snapshotRequest=null;});
+  }
   for (const {id} of visibleIndexes()) {
     if (quotes.has(id)) continue;
     quotes.set(id,undefined);

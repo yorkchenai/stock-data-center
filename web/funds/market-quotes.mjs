@@ -1,6 +1,6 @@
 import { shanghaiDate } from "../timeframes.mjs";
 
-const endpoint = "https://push2his.eastmoney.com/api/qt/ulist.np/get";
+export const eastmoneyIndexHosts = ["https://push2his.eastmoney.com", "https://push2.eastmoney.com"];
 const timeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone:"Asia/Shanghai", hour:"2-digit", minute:"2-digit", hourCycle:"h23",
 });
@@ -34,6 +34,13 @@ function quote(row,requested,now) {
   return [[id,{close,previousClose,asOf,date:shanghaiDate(asOf),time:timeFormat.format(asOf)}]];
 }
 
+export function readIndexSnapshot(data, now = Date.now()) {
+  if (data?.version!==1 || !Array.isArray(data.quotes)) return new Map();
+  const ids=new Set(data.quotes.flatMap((row)=>/^(?:[012]|90)\.[A-Z0-9]{4,12}$/.test(row?.id) ? [row.id] : []));
+  const entries=data.quotes.flatMap((row)=>row?.asOf>=now-14*86_400_000 ? quote(row,ids,now) : []);
+  return new Map(entries.map(([id,value])=>[id,{...value,snapshot:true}]));
+}
+
 export async function fetchMarketQuotes(ids, now = Date.now(), read = fetch, relayOrigin) {
   if (!ids.length) return new Map();
   const batches = [];
@@ -42,18 +49,26 @@ export async function fetchMarketQuotes(ids, now = Date.now(), read = fetch, rel
     const requested=new Set(batch);
     const relayed=relayOrigin ? await relayData(relayOrigin,{ids:batch.join(",")},read).catch(()=>null) : null;
     const results=new Map(Array.isArray(relayed?.quotes)?relayed.quotes.flatMap((row)=>quote(row,requested,now)):[]);
-    const remaining=batch.filter((id)=>!results.has(id));
-    if (!remaining.length) return [...results];
-    const url = new URL(endpoint);
-    url.search = new URLSearchParams({
-      secids:remaining.join(","), fields:"f2,f12,f13,f18,f124", fltt:"2", np:"1",
-    });
-    const response = await read(url,{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(8_000)})
-      .then((res)=>res.ok?res.json():null).catch(()=>null);
-    const rows=response?.data?.diff, missing=new Set(remaining);
-    const direct=Array.isArray(rows) ? rows.flatMap((row)=>row ? quote({id:`${row.f13}.${row.f12}`,
-      close:Number(row.f2),previousClose:Number(row.f18),asOf:Number(row.f124)*1000},missing,now) : []) : [];
-    return [...results,...direct];
+    for (const host of eastmoneyIndexHosts) {
+      const remaining=batch.filter((id)=>!results.has(id));
+      if (!remaining.length) break;
+      const url = new URL("/api/qt/ulist.np/get",host);
+      url.search = new URLSearchParams({
+        secids:remaining.join(","), fields:"f2,f12,f13,f18,f124", fltt:"2", np:"1",
+      });
+      const response = await read(url,{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(4_000)})
+        .then((res)=>res.ok?res.json():null).catch(()=>null);
+      const rows=response?.data?.diff, missing=new Set(remaining);
+      if (!Array.isArray(rows)) continue;
+      for (const row of rows) {
+        if (!row) continue;
+        for (const [id,value] of quote({id:`${row.f13}.${row.f12}`,
+          close:Number(row.f2),previousClose:Number(row.f18),asOf:Number(row.f124)*1000},missing,now)) {
+          results.set(id,value);
+        }
+      }
+    }
+    return [...results];
   }));
   return new Map(results.flatMap((result) => result.status==="fulfilled" ? result.value : []));
 }

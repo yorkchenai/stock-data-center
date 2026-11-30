@@ -136,6 +136,7 @@ test("history loading and local display adjustments use separate actions", async
     if (!ids.has(id)) ids.set(id, new Element());
     return ids.get(id);
   };
+  element("top-time-axis").querySelector=()=>new Element();
   const presets = ["120", "244", "all"].map((range) => {
     const button = new Element();
     button.dataset.range = range;
@@ -170,6 +171,7 @@ test("history loading and local display adjustments use separate actions", async
     subscribeVisibleLogicalRangeChange(callback) {
       this.onRangeChange = callback;
     },
+    subscribeSizeChange() {},
     fitContent() {},
     setVisibleLogicalRange() {},
     getVisibleLogicalRange: () => ({ from: 0, to: 2 }),
@@ -209,6 +211,7 @@ test("history loading and local display adjustments use separate actions", async
     "document",
     "ResizeObserver",
     "requestAnimationFrame",
+    "cancelAnimationFrame",
     "fetch",
   ];
   const saved = names.map((name) =>
@@ -238,6 +241,7 @@ test("history loading and local display adjustments use separate actions", async
       observe() {}
     },
     requestAnimationFrame: (callback) => callback(),
+    cancelAnimationFrame() {},
     fetch: async (url, options = {}) => {
       requests.push({ url, ...options });
       return { ok: true, json: async () => payload };

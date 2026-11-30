@@ -6,6 +6,7 @@ import { aggregatePeriods, fetchMinutes, hasFullMinuteSession, marketClock, minu
 import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } from "./snapshot-client.mjs";
 import { initStockWatchlist } from "./stock-watchlist.mjs?v=2";
 import { setupSymbolSearch } from "./symbol-search.mjs";
+import { bindTopTimeAxis } from "./top-time-axis.mjs";
 
 const isPages = document.documentElement?.dataset?.mode === "pages";
 let calendarPromise;
@@ -199,6 +200,12 @@ const chart = LC.createChart(elements.chart, {
     timeFormatter: (time) => typeof time === "number" ? minuteTimeLabel(time) : dateKey(time),
   },
 });
+const topAxis=bindTopTimeAxis(document.getElementById("top-time-axis"),chart.timeScale(),()=>state.rows,
+  (time)=>typeof time==="number" ? minuteTimeLabel(time) : dateKey(time),(row)=>{
+    topAxis.show(chartTime(row));
+    showRow(row);
+  });
+chart.timeScale().subscribeSizeChange(topAxis.render);
 const common = { priceLineVisible: false, lastValueVisible: false };
 const candleColors = () => ({
   upColor: colors.candleRise, downColor: colors.candleFall,
@@ -422,6 +429,7 @@ function showRow(row) {
 
 chart.subscribeCrosshairMove((parameter) => {
   const date = dateKey(parameter.time);
+  topAxis.show(date);
   if (date) showRow(state.byDate.get(date));
 });
 chart.subscribeClick((parameter) => {
@@ -429,6 +437,7 @@ chart.subscribeClick((parameter) => {
   if (date) showRow(state.byDate.get(date));
 });
 function renderVisibleRange(range) {
+  topAxis.render();
   const from = range ? Math.max(0, Math.ceil(range.from)) : 0;
   const to = range ? Math.min(state.rows.length - 1, Math.floor(range.to)) : -1;
   const first = state.rows[from];
@@ -482,6 +491,7 @@ function renderRows(rows, { keepRange = false } = {}) {
   const selected = keepRange ? elements["locate-date"].value : null;
   const followLatest = range && range.to >= state.rows.length - 2;
   const shift = followLatest ? Math.max(0, rows.length - state.rows.length) : 0;
+  topAxis.show(null);
   state.rows = rows;
   state.byDate = new Map(rows.map((row) => [chartTime(row), row]));
   const data = seriesData(rows, colors);
@@ -947,9 +957,10 @@ elements["locate-form"].addEventListener("submit", (event) => {
     from: Math.max(0, index - width / 2),
     to: Math.min(state.rows.length - 1, index + width / 2),
   });
-  requestAnimationFrame(() =>
-    chart.setCrosshairPosition(row.close, chartTime(row), state.period === "minute" ? minutePrice : candles),
-  );
+  requestAnimationFrame(() => {
+    chart.setCrosshairPosition(row.close,chartTime(row),state.period==="minute" ? minutePrice : candles);
+    topAxis.show(chartTime(row));
+  });
   showRow(row);
   setStatus(state.period === "day" ? `已定位 ${row.date}，右侧显示该交易日原始指标数值。`
     : `已定位 ${rowLabel(row)}，查看对应周期指标。`);

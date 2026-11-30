@@ -97,8 +97,31 @@ const expectedDisclosures = {
 const report = {mode:"explicitly labeled synthetic fund test",viewports:[]};
 try {
   const file = await readFile(path.join(site,"funds.html"),"utf8");
+  const marketPage=await browser.newPage();
+  try {
+    await marketPage.clock.install({time:new Date("2026-11-30T02:00:00Z")});
+    let batches=0;
+    await marketPage.route("https://push2his.eastmoney.com/api/qt/ulist.np/get**",(route)=>{
+      batches++;
+      const price=100+batches;
+      return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{data:{diff:[
+        {f12:"000001",f13:1,f2:price,f18:100,f124:1796004000},
+      ]}}});
+    });
+    await marketPage.goto(origin+"funds.html");
+    const quote=marketPage.locator('[data-index-quote="1.000001"]');
+    await quote.getByText("101.00",{exact:true}).waitFor();
+    await marketPage.clock.fastForward(60_100);
+    await quote.getByText("102.00",{exact:true}).waitFor();
+    assert.equal(batches,2);
+    assert.match(await quote.locator("small").textContent(),/2026-11-30 10:00/);
+  } finally {
+    await marketPage.close();
+  }
   for (const [width,height,mobile] of [[1440,900,false],[390,844,true]]) {
     const context = await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile});
+    await context.route("https://push2his.eastmoney.com/api/qt/ulist.np/get**",(route)=>
+      route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{data:{diff:[]}}}));
     const indexRequests = [];
     await context.route("https://push2his.eastmoney.com/api/qt/stock/kline/get**",(route) => {
       const {searchParams:query} = new URL(route.request().url());

@@ -1,6 +1,8 @@
 import { validDate } from "../engine.mjs";
 import { eastmoneyURL, fetchTencent } from "../providers.mjs";
+import { marketClock } from "../timeframes.mjs";
 import { shanghaiToday } from "./data.mjs";
+import { fetchMarketQuotes } from "./market-quotes.mjs";
 
 const common = [
   ["1.000001", "上证指数"], ["0.399001", "深证成指"],
@@ -18,6 +20,10 @@ const board = $("market-indexes"), more = $("market-indexes-more"), expand = $("
 const picker = $("index-picker"), toggle = $("index-search-toggle"), input = $("index-term");
 const results = $("index-options"), status = $("index-search-status");
 const quotes = new Map();
+const liveQuotes = new Map(), failedQuotes = new Set();
+const interval = 60_000;
+const quoteStatus = $("index-quote-status");
+let calendar, timer, pending;
 let directory, expanded = false, searchVersion = 0;
 
 function selectedIndexes() {
@@ -55,6 +61,7 @@ async function loadIndex(id) {
   try {
     const url = new URL(eastmoneyURL(instrument,start,end));
     url.searchParams.set("secid",id);
+    url.searchParams.set("lmt","40");
     const {data} = await readJSON(url);
     if (data?.code !== code || data.market !== Number(market) || !data.klines?.length)
       throw new Error("指数行情缺失");
@@ -103,20 +110,34 @@ function node(type,text,className) {
   return element;
 }
 function renderQuote(element,id) {
-  const quote = quotes.get(id), latest = quote?.rows.at(-1);
+  const quote = quotes.get(id);
+  const rows = quote?.rows??[];
+  const daily = rows.at(-1), intraday = liveQuotes.get(id);
+  const live = intraday && (!daily || intraday.date>=daily.date) ? intraday : null;
+  const latest = live??daily;
   if (!latest) {
-    element.replaceChildren(node("p",quote===null?"行情暂不可用":"载入中…","fund-note"));
+    element.replaceChildren(node("p",quote===null || failedQuotes.has(id)?"行情暂不可用":"载入中…","fund-note"));
     return;
   }
   element.replaceChildren(node("strong",price.format(latest.close)));
-  const previous = quote.rows.at(-2);
-  if (previous) {
-    const change = latest.close-previous.close;
+  const reference = live?.previousClose??rows.at(-2)?.close;
+  if (reference>0) {
+    const change = latest.close-reference;
     const tone = change>0 ? "fund-positive" : change<0 ? "fund-negative" : "";
-    element.append(node("p",signed.format(change)+" · "+signed.format(100*change/previous.close)+"%",tone),
-      trend(quote.rows.slice(-16),change>=0));
+    const curve = live ? [...rows.filter(({date})=>date<live.date),live] : rows;
+    element.append(node("p",signed.format(change)+" · "+signed.format(100*change/reference)+"%",tone));
+    if (curve.length>1) element.append(trend(curve.slice(-16),change>=0));
   }
-  element.append(node("small",latest.date+" · "+quote.source));
+  const clock = marketClock(calendar);
+  const delayed = failedQuotes.has(id) || clock.dataDate>latest.date ||
+    (clock.phase==="trading" && (!live || Date.now()-live.asOf>180_000));
+  const timestamp = live ? `${live.date} ${live.time} · 东方财富` : `${daily.date} · ${quote.source}日线`;
+  element.append(node("small",timestamp+(delayed?" · 待更新":"")));
+}
+
+function updateCard(id) {
+  const element=document.querySelector(`[data-index-quote="${id}"]`);
+  if (element) renderQuote(element,id);
 }
 
 function card({id,name}) {
@@ -161,9 +182,40 @@ function refresh() {
     quotes.set(id,undefined);
     void loadIndex(id).catch(() => null).then((quote) => {
       quotes.set(id,quote);
-      const element = document.querySelector(`[data-index-quote="${id}"]`);
-      if (element) renderQuote(element,id);
+      updateCard(id);
     });
+  }
+  quoteLoop();
+}
+
+async function updateQuotes(ids) {
+  if (pending || !ids.length) return;
+  pending = new Set(ids);
+  const latest = await fetchMarketQuotes(ids).catch(()=>new Map());
+  for (const id of ids) {
+    const current=latest.get(id);
+    if (current && (liveQuotes.get(id)?.asOf??0)<=current.asOf) liveQuotes.set(id,current);
+    if (current) failedQuotes.delete(id);
+    else failedQuotes.add(id);
+    updateCard(id);
+  }
+  const visibleIds = visibleIndexes().map(({id})=>id);
+  const added = visibleIds.some((id)=>!pending.has(id));
+  pending = null;
+  if (visible() && added) void updateQuotes(visibleIds);
+}
+
+function quoteLoop(request = true) {
+  clearTimeout(timer);
+  if (!visible()) return;
+  const now=Date.now(), clock=marketClock(calendar,now);
+  const polling=clock.phase==="trading" || clock.phase==="unknown";
+  quoteStatus.textContent=clock.phase==="break" ? "午间休市 · 北京时间 13:00 继续刷新" :
+    polling ? "盘中每 60 秒刷新 · 北京时间" : "休市 · 显示最近行情（北京时间）";
+  if (request) void updateQuotes(visibleIndexes().map(({id})=>id));
+  if (polling || clock.next!==null) {
+    const delay=Math.min(polling?interval:86_400_000,clock.next===null?Infinity:Math.max(500,clock.next-now));
+    timer=setTimeout(quoteLoop,delay);
   }
 }
 
@@ -275,11 +327,20 @@ expand.addEventListener("click",() => {
 });
 
 const list = $("fund-list"), detail = $("fund-detail");
+const visible = ()=>!document.hidden && !list.hidden && detail.hidden;
 function refreshVisible() {
-  if (!list.hidden && detail.hidden) refresh();
+  if (visible()) refresh();
+  else clearTimeout(timer);
 }
 const observation = new MutationObserver(refreshVisible);
 observation.observe(list,{attributes:true,attributeFilter:["hidden"]});
 observation.observe(detail,{attributes:true,attributeFilter:["hidden"]});
 window.addEventListener("sdc-theme-change",() => {if (!list.hidden && detail.hidden) render();});
+document.addEventListener("visibilitychange",refreshVisible);
+window.addEventListener("pageshow",(event)=>{if (event.persisted) refreshVisible();});
+$("index-refresh").addEventListener("click",()=>{
+  for (const {id} of visibleIndexes()) if (quotes.get(id)===null) quotes.delete(id);
+  refreshVisible();
+});
+void readJSON(new URL("../calendar.json",import.meta.url)).then((data)=>{calendar=data;quoteLoop(false);}).catch(()=>{});
 if (!new URLSearchParams(location.search).has("fund")) refreshVisible();

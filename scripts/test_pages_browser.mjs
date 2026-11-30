@@ -109,7 +109,7 @@ try {
         },
       });
     });
-    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("pageerror", (error) => errors.push(error.stack??error.message));
     const requests = [];
     page.on("request", (request) => requests.push(request.url()));
     await page.route("https://push2his.eastmoney.com/**", async (route) => {
@@ -153,6 +153,21 @@ try {
     );
     assert.equal(await page.locator("#kind").inputValue(), "auto");
     assert.equal(await page.locator(".pane-legend").count(), 5);
+    const axis=page.locator("#top-time-axis");
+    await axis.locator(".top-axis-ticks span").first().waitFor();
+    if (!mobile) {
+      await axis.scrollIntoViewIfNeeded();
+      const box=await axis.boundingBox();
+      await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+      const badge=axis.locator(".top-axis-date");
+      await badge.waitFor();
+      assert.equal(await badge.textContent(),await page.locator("#selected-date").textContent());
+      const range=await page.evaluate(()=>window.stockChart.timeScale().getVisibleLogicalRange());
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width/2+140,box.y+box.height/2,{steps:5});
+      await page.mouse.up();
+      await page.waitForFunction((from)=>window.stockChart.timeScale().getVisibleLogicalRange().from<from-1,range.from);
+    }
     const paneHeights = await page.evaluate(()=>window.stockChart.panes().map((pane)=>pane.getHeight()));
     const oldHeight = Math.min(1100,Math.max(mobile ? 790 : 770,height-300));
     const originalPlotHeight = oldHeight - 22;

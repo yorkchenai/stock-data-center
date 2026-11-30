@@ -28,6 +28,7 @@ try {
   assert.equal(await appearance(), "day");
   const favorite = page.locator("#favorite-current-stock:enabled");
   await favorite.waitFor();
+  await page.locator("#top-time-axis .top-axis-ticks span").first().waitFor();
   assert.equal(await page.locator("#kind").inputValue(), "auto");
   assert.equal(await favorite.textContent(), "加入自选股");
   const name = await page.locator("#instrument-name").textContent();

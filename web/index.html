@@ -6,10 +6,10 @@
     <title>行情研究室 · 股票技术分析</title>
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-    <link rel="stylesheet" href="./style.css?v=symbol-search-1" />
+    <link rel="stylesheet" href="./style.css?v=top-time-axis-1" />
     <link rel="stylesheet" href="./sections.css?v=theme-picker-2" />
     <script src="./vendor/lightweight-charts-5.2.0.js" defer></script>
-    <script src="./app.mjs?v=portfolio-app-1" type="module"></script>
+    <script src="./app.mjs?v=top-time-axis-1" type="module"></script>
     <script src="./theme.js?v=1"></script>
     <link rel="stylesheet" href="./theme.css?v=1">
   </head>
@@ -143,6 +143,12 @@
               ><button type="button" data-range="all">全部历史</button>
             </div>
             <span id="visible-range" class="visible-range">—</span>
+          </div>
+          <div class="top-axis-strip">
+            <div id="top-time-axis" aria-label="上方日期轴，可拖动平移或滚动缩放">
+              <div class="top-axis-ticks" aria-hidden="true"></div>
+              <span class="top-axis-date" hidden></span>
+            </div>
           </div>
           <div id="chart-shell">
             <div

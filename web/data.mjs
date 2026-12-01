@@ -63,8 +63,14 @@ export const PANELS = [
     title: "RSI · 相对强弱",
     fields: ["RSI6", "RSI12", "RSI14", "RSI24"],
     height: 225,
+    thresholdNote: "30 以下超卖 · 50 强弱中轴 · 70 以上超买",
   },
-  { title: "ADX · 独立补充", fields: ["ADX14", "+DI", "-DI"], height: 225 },
+  {
+    title: "ADX · 独立补充",
+    fields: ["ADX14", "+DI", "-DI"],
+    height: 225,
+    thresholdNote: "低于 20 趋势偏弱 · 25 起趋势较明确 · +DI 较高则上行占优，−DI 较高则下行占优",
+  },
 ];
 
 export const chartTime = (row) => row.time ?? row.date;

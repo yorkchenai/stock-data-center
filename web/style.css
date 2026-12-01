@@ -366,6 +366,11 @@ main {
   margin: 0 2px 0 0;
   color: var(--ink);
 }
+.indicator-threshold-note {
+  min-width: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
 .legend-field {
   display: flex;
   align-items: center;
@@ -501,12 +506,6 @@ main {
   margin: 0;
   color: var(--ink);
   overflow-wrap: anywhere;
-}
-.indicator-threshold-note {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
-  margin: 8px 0 0;
 }
 .precision-note {
   font-size: 12px;

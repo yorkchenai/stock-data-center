@@ -1,4 +1,4 @@
-import { COLORS, DAY_COLORS, PANELS, chartTime, dateKey, formatValue, linePoints, seriesData } from "./data.mjs?v=theme-1";
+import { COLORS, DAY_COLORS, PANELS, chartTime, dateKey, formatValue, linePoints, seriesData } from "./data.mjs?v=indicator-thresholds-2";
 import { chartPalette, chartTheme } from "./chart-theme.mjs";
 import { fetchHistory } from "./providers.mjs";
 import { STOCK_ANALYSIS_START } from "./engine.mjs";
@@ -126,7 +126,6 @@ const detailGroups = [
       ["RSI14", "RSI14"],
       ["RSI24", "RSI24"],
     ],
-    "30 以下为超卖区，50 为强弱中轴，70 以上为超买区。",
   ],
   [
     "ADX · 独立补充",
@@ -135,11 +134,10 @@ const detailGroups = [
       ["+DI", "+DI"],
       ["-DI", "−DI"],
     ],
-    "ADX 低于 20 时趋势偏弱，达到 25 时趋势较明确。+DI 较高表示上行占优，−DI 较高表示下行占优。",
   ],
 ];
 let priceDetailHeading;
-for (const [title, fields, thresholdNote] of detailGroups) {
+for (const [title, fields] of detailGroups) {
   const section = document.createElement("section");
   section.className = "detail-group";
   const heading = document.createElement("h3");
@@ -161,12 +159,6 @@ for (const [title, fields, thresholdNote] of detailGroups) {
     values.append(term, value);
   }
   section.append(heading, values);
-  if (thresholdNote) {
-    const note = document.createElement("p");
-    note.className = "indicator-threshold-note";
-    note.textContent = thresholdNote;
-    section.append(note);
-  }
   elements["daily-values"].append(section);
 }
 
@@ -290,6 +282,12 @@ for (const [index, panel] of PANELS.entries()) {
     value.textContent = "—";
     toggle.append(checkbox, name, value);
     legend.append(toggle);
+  }
+  if (panel.thresholdNote) {
+    const note = document.createElement("span");
+    note.className = "indicator-threshold-note";
+    note.textContent = panel.thresholdNote;
+    legend.append(note);
   }
   elements.legends.append(legend);
   legendElements.push(legend);

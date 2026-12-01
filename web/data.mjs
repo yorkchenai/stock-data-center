@@ -69,7 +69,7 @@ export const PANELS = [
     title: "ADX · 独立补充",
     fields: ["ADX14", "+DI", "-DI"],
     height: 225,
-    thresholdNote: "低于 20 趋势偏弱 · 25 起趋势较明确 · +DI 较高则上行占优，−DI 较高则下行占优",
+    thresholdNote: "25 起趋势较明确 · 40 起趋势很强 · +DI 较高则上行占优，−DI 较高则下行占优",
   },
 ];
 

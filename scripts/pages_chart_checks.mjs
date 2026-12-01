@@ -25,7 +25,7 @@ export async function checkChartControls(
     const rsiNote = page.locator(".pane-legend").filter({ hasText: "RSI · 相对强弱" }).locator(legendNote);
     const adxNote = page.locator(".pane-legend").filter({ hasText: "ADX · 独立补充" }).locator(legendNote);
     assert.match(await rsiNote.textContent(), /30 以下超卖 · 50 强弱中轴 · 70 以上超买/);
-    assert.match(await adxNote.textContent(), /低于 20 趋势偏弱 · 25 起趋势较明确/);
+    assert.match(await adxNote.textContent(), /25 起趋势较明确 · 40 起趋势很强/);
     assert.match(
       await page.locator("#history-label").textContent(),
       new RegExp(rows.toLocaleString("en-US")),

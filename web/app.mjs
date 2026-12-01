@@ -1,4 +1,4 @@
-import { COLORS, DAY_COLORS, PANELS, chartTime, dateKey, formatValue, linePoints, seriesData } from "./data.mjs?v=indicator-thresholds-2";
+import { COLORS, DAY_COLORS, PANELS, chartTime, dateKey, formatValue, linePoints, seriesData } from "./data.mjs?v=indicator-thresholds-3";
 import { chartPalette, chartTheme } from "./chart-theme.mjs";
 import { fetchHistory } from "./providers.mjs";
 import { STOCK_ANALYSIS_START } from "./engine.mjs";
@@ -325,7 +325,7 @@ for (const [index, pane] of chart.panes().entries()) {
 }
 const thresholdLines = [
   ["RSI14", [[30, "超卖"], [50, "中轴"], [70, "超买"]]],
-  ["ADX14", [[20, "弱趋势参考"], [25, "趋势较明确"]]],
+  ["ADX14", [[25, "趋势较明确"], [40, "趋势很强"]]],
 ].flatMap(([field, levels]) => levels.map(([price, title]) => lines.get(field).createPriceLine({
   price,
   title,

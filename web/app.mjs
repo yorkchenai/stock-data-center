@@ -324,16 +324,14 @@ for (const [index, pane] of chart.panes().entries()) {
   });
 }
 const thresholdLines = [
-  ["RSI14", [[30, "超卖"], [50, "中轴"], [70, "超买"]]],
-  ["ADX14", [[25, "趋势较明确"], [40, "趋势很强"]]],
-].flatMap(([field, levels]) => levels.map(([price, title]) => lines.get(field).createPriceLine({
+  ["RSI14", [30, 50, 70]],
+  ["ADX14", [25, 40]],
+].flatMap(([field, levels]) => levels.map((price) => lines.get(field).createPriceLine({
   price,
-  title,
   color: initialTheme.crosshair.vertLine.color,
-  axisLabelColor: initialTheme.crosshair.vertLine.labelBackgroundColor,
   lineWidth: 1,
   lineStyle: LC.LineStyle.Dashed,
-  axisLabelVisible: true,
+  axisLabelVisible: false,
 })));
 
 const closeMarkers = ["max", "min"].map((kind) => {
@@ -537,7 +535,7 @@ window.addEventListener("sdc-theme-change", () => {
   minutePrice.applyOptions({ color: colors.minutePrice });
   minuteAverage.applyOptions({ color: colors.minuteAverage });
   setLegendColor(averageLegend, colors.minuteAverage);
-  for (const level of thresholdLines) level.applyOptions({ color: palette.cursor, axisLabelColor: palette.badge });
+  for (const level of thresholdLines) level.applyOptions({ color: palette.cursor });
   if (state.rows.length) renderRows(state.rows, { keepRange: true });
 });
 

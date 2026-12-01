@@ -21,6 +21,9 @@ export async function checkChartControls(
     const details = await page.locator("#daily-values").textContent();
     for (const unit of ["成交量（手）", "VOL5（手）", "VOL10（手）"])
       assert.ok(details.includes(unit));
+    const [rsiNote, adxNote] = await page.locator(".indicator-threshold-note").allTextContents();
+    assert.match(rsiNote, /30 以下为超卖区，50 为强弱中轴，70 以上为超买区/);
+    assert.match(adxNote, /低于 20 时趋势偏弱，达到 25 时趋势较明确/);
     assert.match(
       await page.locator("#history-label").textContent(),
       new RegExp(rows.toLocaleString("en-US")),

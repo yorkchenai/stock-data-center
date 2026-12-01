@@ -126,6 +126,7 @@ const detailGroups = [
       ["RSI14", "RSI14"],
       ["RSI24", "RSI24"],
     ],
+    "30 以下为超卖区，50 为强弱中轴，70 以上为超买区。",
   ],
   [
     "ADX · 独立补充",
@@ -134,10 +135,11 @@ const detailGroups = [
       ["+DI", "+DI"],
       ["-DI", "−DI"],
     ],
+    "ADX 低于 20 时趋势偏弱，达到 25 时趋势较明确。+DI 较高表示上行占优，−DI 较高表示下行占优。",
   ],
 ];
 let priceDetailHeading;
-for (const [title, fields] of detailGroups) {
+for (const [title, fields, thresholdNote] of detailGroups) {
   const section = document.createElement("section");
   section.className = "detail-group";
   const heading = document.createElement("h3");
@@ -159,6 +161,12 @@ for (const [title, fields] of detailGroups) {
     values.append(term, value);
   }
   section.append(heading, values);
+  if (thresholdNote) {
+    const note = document.createElement("p");
+    note.className = "indicator-threshold-note";
+    note.textContent = thresholdNote;
+    section.append(note);
+  }
   elements["daily-values"].append(section);
 }
 
@@ -317,13 +325,18 @@ for (const [index, pane] of chart.panes().entries()) {
     scaleMargins: { top: index === 0 ? 0.18 : 0.3, bottom: 0.1 },
   });
 }
-const rsiLevels = [30, 50, 70].map((level) => lines.get("RSI14").createPriceLine({
-  price: level,
+const thresholdLines = [
+  ["RSI14", [[30, "超卖"], [50, "中轴"], [70, "超买"]]],
+  ["ADX14", [[20, "弱趋势参考"], [25, "趋势较明确"]]],
+].flatMap(([field, levels]) => levels.map(([price, title]) => lines.get(field).createPriceLine({
+  price,
+  title,
   color: initialTheme.crosshair.vertLine.color,
+  axisLabelColor: initialTheme.crosshair.vertLine.labelBackgroundColor,
   lineWidth: 1,
   lineStyle: LC.LineStyle.Dashed,
-  axisLabelVisible: false,
-}));
+  axisLabelVisible: true,
+})));
 
 const closeMarkers = ["max", "min"].map((kind) => {
   const marker = document.createElement("div");
@@ -526,7 +539,7 @@ window.addEventListener("sdc-theme-change", () => {
   minutePrice.applyOptions({ color: colors.minutePrice });
   minuteAverage.applyOptions({ color: colors.minuteAverage });
   setLegendColor(averageLegend, colors.minuteAverage);
-  for (const level of rsiLevels) level.applyOptions({ color: palette.cursor });
+  for (const level of thresholdLines) level.applyOptions({ color: palette.cursor, axisLabelColor: palette.badge });
   if (state.rows.length) renderRows(state.rows, { keepRange: true });
 });
 

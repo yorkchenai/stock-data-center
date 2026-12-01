@@ -502,6 +502,12 @@ main {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+.indicator-threshold-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
 .precision-note {
   font-size: 12px;
   line-height: 1.6;

@@ -7,7 +7,7 @@ import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } 
 import { initStockWatchlist } from "./stock-watchlist.mjs?v=transfer-3";
 import { setupSymbolSearch } from "./symbol-search.mjs";
 import { bindTopTimeAxis } from "./top-time-axis.mjs";
-import { initStockNews } from "./stock-news.mjs";
+import { initStockNews } from "./stock-news.mjs?v=relay-1";
 
 const isPages = document.documentElement?.dataset?.mode === "pages";
 let calendarPromise;
@@ -88,7 +88,8 @@ const symbolSearch = setupSymbolSearch({
   submit: () => elements["query-form"].requestSubmit(),
 });
 const updateStockNews = isPages
-  ? initStockNews(document.getElementById("stock-news"), document.getElementById("stock-news-link"))
+  ? initStockNews(document.getElementById("stock-news"), document.getElementById("stock-news-link"),
+    document.documentElement.dataset.analysisOrigin)
   : null;
 const detailGroups = [
   [

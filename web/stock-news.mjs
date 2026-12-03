@@ -1,8 +1,4 @@
-import { validDate } from "./engine.mjs";
-
-const newsSource = "https://search-api-web.eastmoney.com/search/jsonp";
-const companySource = "https://push2.eastmoney.com/api/qt/stock/get";
-const pageSize = 12;
+import { companyIndustry, companyURL, newsURL, normalizeArticles, parseVendorPayload, selectArticles, selectCompany } from "./stock-news-source.mjs";
 
 // Fall back to an opaque frame on endpoints that do not allow browser fetch.
 function loadIsolatedJSONP(url, callback, select, signal) {
@@ -59,10 +55,7 @@ async function loadVendorData(url, select, signal) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(2_500)]),
     });
     if (!response.ok) throw new Error(`东方财富 HTTP ${response.status}`);
-    const text = (await response.text()).trim();
-    const prefix = `${callback}(`;
-    const json = text.startsWith(prefix) ? text.slice(prefix.length, text.lastIndexOf(")")) : text;
-    const result = select(JSON.parse(json));
+    const result = select(parseVendorPayload(await response.text(), callback));
     if (result != null) return result;
   } catch {
     signal.throwIfAborted();
@@ -70,66 +63,37 @@ async function loadVendorData(url, select, signal) {
   return loadIsolatedJSONP(url, callback, select, signal);
 }
 
-function selectArticles(payload) {
-  const group = payload?.result?.cmsArticleWebOld;
-  const articles = Array.isArray(group) ? group : group?.list;
-  if (!Array.isArray(articles)) return null;
-  return articles.slice(0, 24).map((row) => Object.fromEntries(
-    ["title", "date", "url", "mediaName"].map((key) => [key,
-      typeof row?.[key] === "string" ? row[key].slice(0, 1000) : "",
-    ]),
-  ));
-}
-
-function selectCompany(payload) {
-  const { f57, f127 } = payload?.data ?? {};
-  return [f57, f127].map((value) => typeof value === "string" ? value.slice(0, 64) : "");
+async function loadRelay(origin, query, signal) {
+  if (!origin) return null;
+  const url = new URL("/api/stock-news", origin);
+  url.search = new URLSearchParams(query);
+  try {
+    const response = await fetch(url, { credentials: "omit", cache: "no-store",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5_500)]) });
+    return response.ok ? await response.json() : null;
+  } catch {
+    signal.throwIfAborted();
+    return null;
+  }
 }
 
 function deadline(signal) {
   return AbortSignal.any([signal, AbortSignal.timeout(7_000)]);
 }
 
-async function getIndustry(instrument, signal) {
-  const url = new URL(companySource);
-  const market = instrument.market === "sh" ? "1" : "0";
-  url.search = new URLSearchParams({ secid: `${market}.${instrument.code}`, fields: "f57,f127" });
-  const [code, industry] = await loadVendorData(url, selectCompany, deadline(signal));
-  return code === instrument.code && /\p{Script=Han}/u.test(industry) ? industry.trim() : "";
+async function getIndustry(origin, instrument, signal) {
+  const symbol = instrument.market + instrument.code;
+  const relayed = await loadRelay(origin, { symbol }, signal);
+  if (relayed?.symbol === symbol && typeof relayed.industry === "string") return relayed.industry;
+  const company = await loadVendorData(companyURL(instrument), selectCompany, deadline(signal));
+  return companyIndustry(instrument.code, company);
 }
 
-function plainText(value) {
-  return value.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
-}
-
-async function getNews(keyword, signal) {
-  const url = new URL(newsSource);
-  const param = {
-    uid: "", keyword, type: ["cmsArticleWebOld"], client: "web", clientType: "web", clientVersion: "curr",
-    param: { cmsArticleWebOld: { searchScope: "default", sort: "time", pageIndex: 1, pageSize, preTag: "", postTag: "" } },
-  };
-  url.searchParams.set("param", JSON.stringify(param));
-  const rows = await loadVendorData(url, selectArticles, deadline(signal));
-  const byURL = new Map();
-  for (const row of rows) {
-    const title = plainText(row.title);
-    const date = /^(\d{4}-\d{2}-\d{2})[ T]([01]\d|2[0-3]):([0-5]\d)/.exec(row.date);
-    if (!title || !date) continue;
-    let link;
-    try {
-      validDate(date[1]);
-      link = new URL(row.url);
-    } catch { continue; }
-    if (link.username || link.password ||
-        !["http:", "https:"].includes(link.protocol) || !link.hostname.endsWith(".eastmoney.com")) continue;
-    link.protocol = "https:";
-    link.hash = "";
-    const time = `${date[1]} ${date[2]}:${date[3]}`;
-    if (time > (byURL.get(link.href)?.time ?? "")) {
-      byURL.set(link.href, { title, time, url: link.href, media: plainText(row.mediaName) || "东方财富" });
-    }
-  }
-  return [...byURL.values()].sort((a, b) => b.time.localeCompare(a.time)).slice(0, 6);
+async function getNews(origin, keyword, signal) {
+  const relayed = await loadRelay(origin, { keyword }, signal);
+  const rows = relayed?.keyword === keyword && Array.isArray(relayed.rows) ? relayed.rows
+    : await loadVendorData(newsURL(keyword), selectArticles, deadline(signal));
+  return normalizeArticles(rows);
 }
 
 function searchURL(keyword) {
@@ -154,13 +118,13 @@ function renderArticles(panel, articles) {
   }));
 }
 
-export function initStockNews(section, shortcut) {
+export function initStockNews(section, shortcut, relayOrigin) {
   const primary = section.querySelector("#instrument-news");
   const industry = section.querySelector("#industry-news");
   const refresh = section.querySelector("button");
   let current, request;
 
-  async function loadPanel(panel, title, keyword, signal) {
+  async function loadPanel(panel, title, keyword, signal, alternate) {
     panel.querySelector("h3").textContent = title;
     const more = panel.querySelector("header a");
     more.hidden = !keyword;
@@ -170,7 +134,11 @@ export function initStockNews(section, shortcut) {
     status.textContent = keyword ? "正在获取资讯…" : "暂未识别标的名称。";
     if (!keyword) return;
     try {
-      const articles = await getNews(keyword, signal);
+      let articles = await getNews(relayOrigin, keyword, signal).catch((error) => {
+        if (!alternate || signal.aborted) throw error;
+        return [];
+      });
+      if (!articles.length && alternate && !signal.aborted) articles = await getNews(relayOrigin, alternate, signal);
       if (signal.aborted) return;
       renderArticles(panel, articles);
       status.textContent = articles.length ? "" : "暂无相关资讯。";
@@ -189,13 +157,13 @@ export function initStockNews(section, shortcut) {
     refresh.disabled = true;
     industry.hidden = !stock;
     const industryStatus = industry.querySelector("[role=status]");
-    const individual = loadPanel(primary, `${stock ? "个股资讯" : "指数资讯"} · ${name}`, keyword, signal);
+    const individual = loadPanel(primary, `${stock ? "个股资讯" : "指数资讯"} · ${name}`, keyword, signal, stock && keyword !== instrument.code ? instrument.code : null);
     const byIndustry = stock ? (async () => {
       industry.querySelector("h3").textContent = "行业资讯";
       industry.querySelector("header a").hidden = true;
       renderArticles(industry, []);
       industryStatus.textContent = "正在识别所属行业…";
-      const sector = await getIndustry(instrument, signal).catch(() => "");
+      const sector = await getIndustry(relayOrigin, instrument, signal).catch(() => "");
       if (signal.aborted) return;
       if (sector) await loadPanel(industry, `行业资讯 · ${sector}`, sector, signal);
       else industryStatus.textContent = "暂未查到所属行业。";

@@ -22,7 +22,7 @@ MODEL_MODULES = ("web/engine.mjs", "web/providers.mjs", *(
         "sector-browser", "sector-model",
     )
 ))
-SNAPSHOT_TRANSPORT = {"compatibility.mjs", "details.mjs", "index-market.mjs", "public.mjs", "service.mjs", "site-gateway.mjs", "stock-minutes.mjs", "store.mjs", "valuation.mjs", "worker.mjs"}
+SNAPSHOT_TRANSPORT = {"compatibility.mjs", "details.mjs", "index-market.mjs", "public.mjs", "service.mjs", "site-gateway.mjs", "stock-minutes.mjs", "stock-news.mjs", "store.mjs", "valuation.mjs", "worker.mjs"}
 
 
 def snapshot_modules():
@@ -46,7 +46,7 @@ def export_snapshot_runtime(destination, pages):
     """Stage the exact engine and inputs from this build for a separately hosted Worker."""
     destination.mkdir(parents=True, exist_ok=False)
     for path in [*(ROOT / name for name in MODEL_MODULES), ROOT / "web/funds/valuation-source.mjs",
-                 ROOT / "web/timeframes.mjs", *snapshot_modules()]:
+                 ROOT / "web/timeframes.mjs", ROOT / "web/stock-news-source.mjs", *snapshot_modules()]:
         target = destination / path.relative_to(ROOT)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)

@@ -37,6 +37,26 @@ try {
     status: await page.locator("#instrument-news [role=status]").textContent(),
     latest: await page.locator("#instrument-news li small").allTextContents().then((dates) => dates[0] ?? null),
   }));
+  const stockNewsRelay = await page.evaluate(async () => {
+    const origin = document.documentElement.dataset.analysisOrigin;
+    async function read(query) {
+      try {
+        const endpoint = new URL("/api/stock-news", origin);
+        endpoint.search = new URLSearchParams(query);
+        const response = await fetch(endpoint, { signal: AbortSignal.timeout(9_000) });
+        return { status: response.status, ...(response.ok ? await response.json() : {}) };
+      } catch (error) {
+        return { status: error.name };
+      }
+    }
+    const [company, first] = await Promise.all([read({ symbol: "sz300078" }), read({ keyword: "思创智联" })]);
+    const stock = first.rows?.length ? first : await read({ keyword: "300078" });
+    const sector = company.industry ? await read({ keyword: company.industry }) : null;
+    return { stockStatus: stock.status, articles: stock.rows?.length ?? 0,
+      industryStatus: company.status, industry: company.industry ?? null, sectorStatus: sector?.status ?? null,
+      sectorArticles: sector?.rows?.length ?? 0 };
+  });
+  console.log("Published news relay for sz300078:", JSON.stringify(stockNewsRelay));
   await page.locator("#top-time-axis .top-axis-ticks span").first().waitFor();
   assert.equal(await page.locator("#kind").inputValue(), "auto");
   assert.equal(await favorite.textContent(), "加入自选股");

@@ -47,7 +47,7 @@ export function companyIndustry(code, data) {
   return data?.[0] === code && typeof data[1] === "string" && /\p{Script=Han}/u.test(data[1]) ? data[1].trim() : "";
 }
 
-function plainText(value) {
+export function plainText(value) {
   return value.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 }
 

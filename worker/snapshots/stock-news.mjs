@@ -1,13 +1,13 @@
 import { resolveSymbol } from "../../web/engine.mjs";
-import { announcementsURL, companyAnnouncements, companyIndustry, companyURL, newsURL, parseVendorPayload, selectArticles, selectCompany } from "../../web/stock-news-source.mjs";
+import { announcementsURL, companyAnnouncements, companyIndustry, companyURL, newsURL, parseVendorPayload, plainText, selectArticles, selectCompany } from "../../web/stock-news-source.mjs";
 
 const keywordPattern = /^[\p{Script=Han}a-z0-9 .·＆&＋+（）()、，-]{1,48}$/iu;
 
-async function readPayload(url, read, referer, jsonp = true) {
+async function readPayload(url, read, referer, jsonp = true, options = {}) {
   const callback = `jQuery3510${Date.now()}_0`;
   if (jsonp) url.searchParams.set("cb", callback);
-  const response = await read(url, { redirect: "manual", signal: AbortSignal.timeout(4_500),
-    headers: { Accept: "application/json, text/javascript, */*", Referer: referer } });
+  const response = await read(url, { redirect: "manual", signal: AbortSignal.timeout(4_500), ...options,
+    headers: { Accept: "application/json, text/javascript, */*", Referer: referer, ...options.headers } });
   if (!response.ok || !response.body) {
     await response.body?.cancel().catch(() => {});
     throw new Error(`News source HTTP ${response.status}`);
@@ -28,6 +28,48 @@ async function readPayload(url, read, referer, jsonp = true) {
     void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
+}
+
+async function cninfoAnnouncements({ code, market }, read) {
+  const origin = "https://www.cninfo.com.cn";
+  const signal = AbortSignal.timeout(4_800);
+  const headers = { Origin: origin, "X-Requested-With": "XMLHttpRequest" };
+  const stock = await readPayload(new URL("/new/information/topSearch/query", origin), read, `${origin}/`, false, {
+    signal, method: "POST", body: JSON.stringify({ keyWord: code, maxSecNum: 5, maxListNum: 1 }),
+    headers: { ...headers, "Content-Type": "application/json" },
+  });
+  const matches = stock?.stockList;
+  const organization = Array.isArray(matches) ? matches.find((item) => item?.code === code)?.orgId : null;
+  if (typeof organization !== "string" || !/^[a-z0-9]{8,22}$/i.test(organization)) throw new Error("公司披露编号不可用");
+
+  const referer = new URL("/new/disclosure/stock", origin);
+  referer.search = new URLSearchParams({ stockCode: code, orgId: organization });
+  const data = await readPayload(new URL("/new/hisAnnouncement/query", origin), read, referer.href, false, {
+    signal, method: "POST", headers,
+    body: new URLSearchParams({ pageNum: "1", pageSize: "12", tabName: "fulltext",
+      column: market === "sh" ? "sse" : "szse", stock: `${code},${organization}`, isHLtitle: "false" }),
+  });
+  if (!Array.isArray(data?.announcements)) throw new Error("巨潮资讯公告数据不可用");
+  const notices = new Map();
+  for (const item of data.announcements.slice(0, 24)) {
+    const path = item?.adjunctUrl;
+    if (item?.secCode !== code || typeof path !== "string" ||
+        !/^\/?finalpage\/\d{4}-\d{2}-\d{2}\/[a-z0-9_-]+\.pdf$/i.test(path) ||
+        !Number.isSafeInteger(item.announcementTime) || item.announcementTime < 0 ||
+        item.announcementTime > Date.now() + 86_400_000 || typeof item.announcementTitle !== "string") continue;
+    const title = plainText(item.announcementTitle.slice(0, 1000));
+    if (!title) continue;
+    const time = new Date(item.announcementTime + 8 * 3_600_000).toISOString().slice(0, 10);
+    const url = new URL(path, "https://static.cninfo.com.cn/").href;
+    notices.set(url, { title, time, url, media: "巨潮资讯" });
+  }
+  return [...notices.values()].sort((a, b) => b.time.localeCompare(a.time)).slice(0, 6);
+}
+
+async function announcementsFor(instrument, read) {
+  const eastmoney = readPayload(announcementsURL(instrument.code), read, "https://data.eastmoney.com/", false)
+    .then((payload) => companyAnnouncements(payload, instrument.code));
+  return Promise.any([eastmoney, cninfoAnnouncements(instrument, read)]);
 }
 
 async function industryFor(instrument, read) {
@@ -81,8 +123,7 @@ export async function fetchPublicStockNews(request, allowedOrigin, ctx, { read =
   let data;
   try {
     if (announcements) {
-      const payload = await readPayload(announcementsURL(instrument.code), read, "https://data.eastmoney.com/", false);
-      data = { symbol, rows: companyAnnouncements(payload, instrument.code) };
+      data = { symbol, rows: await announcementsFor(instrument, read) };
     } else if (instrument) {
       data = { symbol, industry: await industryFor(instrument, read) };
     } else {

@@ -64,6 +64,7 @@ test("announcements use the stock-filtered disclosure feed and valid announcemen
     codes: [{ stock_code: "300078" }] };
   const response = await fetchPublicStockNews(new Request(`${endpoint}?announcements=sz300078`), origin, null, {
     read(url) {
+      if (url.hostname === "www.cninfo.com.cn") return new Response(null, { status: 503 });
       assert.equal(url.origin + url.pathname, "https://np-anotice-stock.eastmoney.com/api/security/ann");
       assert.equal(url.searchParams.get("stock_list"), "300078");
       return Response.json({ data: { list: [announcement, announcement,
@@ -72,4 +73,25 @@ test("announcements use the stock-filtered disclosure feed and valid announcemen
   });
   assert.deepEqual(await response.json(), { symbol: "sz300078", rows: [{ title: announcement.title, time: "2026-12-03",
     url: "https://data.eastmoney.com/notices/detail/300078/AN202612031234567890.html", media: "东方财富" }] });
+});
+
+test("CNINFO supplies original PDF links if the Eastmoney disclosure feed fails", async () => {
+  const response = await fetchPublicStockNews(new Request(`${endpoint}?announcements=sz300078`), origin, null, {
+    read(url, options) {
+      if (url.hostname === "np-anotice-stock.eastmoney.com") return new Response(null, { status: 502 });
+      assert.equal(url.origin, "https://www.cninfo.com.cn");
+      assert.equal(options.method, "POST");
+      if (url.pathname.endsWith("/topSearch/query")) {
+        assert.equal(JSON.parse(options.body).keyWord, "300078");
+        return Response.json({ stockList: [{ code: "300078", orgId: "9900011554" }] });
+      }
+      assert.equal(url.pathname, "/new/hisAnnouncement/query");
+      assert.equal(options.body.get("stock"), "300078,9900011554");
+      assert.equal(options.body.get("column"), "szse");
+      return Response.json({ announcements: [{ secCode: "300078", announcementTitle: "<em>思创智联</em>公司公告",
+        announcementTime: Date.parse("2026-11-24T16:00:00Z"), adjunctUrl: "finalpage/2026-11-25/1225484654.PDF" }] });
+    },
+  });
+  assert.deepEqual(await response.json(), { symbol: "sz300078", rows: [{ title: "思创智联公司公告", time: "2026-11-25",
+    url: "https://static.cninfo.com.cn/finalpage/2026-11-25/1225484654.PDF", media: "巨潮资讯" }] });
 });

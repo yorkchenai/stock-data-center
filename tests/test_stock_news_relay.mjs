@@ -58,3 +58,18 @@ test("invalid queries and unrecognized stock identities are rejected", async () 
   });
   assert.equal(wrongIdentity.status, 502);
 });
+
+test("announcements use the stock-filtered disclosure feed and valid announcement links", async () => {
+  const announcement = { art_code: "AN202612031234567890", title: "思创智联公司公告", notice_date: "2026-12-03 00:00:00",
+    codes: [{ stock_code: "300078" }] };
+  const response = await fetchPublicStockNews(new Request(`${endpoint}?announcements=sz300078`), origin, null, {
+    read(url) {
+      assert.equal(url.origin + url.pathname, "https://np-anotice-stock.eastmoney.com/api/security/ann");
+      assert.equal(url.searchParams.get("stock_list"), "300078");
+      return Response.json({ data: { list: [announcement, announcement,
+        { ...announcement, art_code: "AN202612031234567891", codes: [{ stock_code: "600519" }] }] } });
+    },
+  });
+  assert.deepEqual(await response.json(), { symbol: "sz300078", rows: [{ title: announcement.title, time: "2026-12-03",
+    url: "https://data.eastmoney.com/notices/detail/300078/AN202612031234567890.html", media: "东方财富" }] });
+});

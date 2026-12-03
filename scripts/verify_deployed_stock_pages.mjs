@@ -49,12 +49,15 @@ try {
         return { status: error.name };
       }
     }
-    const [company, first] = await Promise.all([read({ symbol: "sz300078" }), read({ keyword: "思创智联" })]);
+    const [company, first, announcements] = await Promise.all([
+      read({ symbol: "sz300078" }), read({ keyword: "思创智联" }), read({ announcements: "sz300078" }),
+    ]);
     const stock = first.rows?.length ? first : await read({ keyword: "300078" });
     const sector = company.industry ? await read({ keyword: company.industry }) : null;
     return { stockStatus: stock.status, articles: stock.rows?.length ?? 0,
       industryStatus: company.status, industry: company.industry ?? null, sectorStatus: sector?.status ?? null,
-      sectorArticles: sector?.rows?.length ?? 0 };
+      sectorArticles: sector?.rows?.length ?? 0, announcementsStatus: announcements.status,
+      announcements: announcements.rows?.length ?? 0, latestAnnouncementDate: announcements.rows?.[0]?.time ?? null };
   });
   console.log("Published news relay for sz300078:", JSON.stringify(stockNewsRelay));
   await page.locator("#top-time-axis .top-axis-ticks span").first().waitFor();

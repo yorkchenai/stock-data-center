@@ -16,6 +16,12 @@ export function companyURL({ market, code }) {
   return url;
 }
 
+export function announcementsURL(code) {
+  const url = new URL("https://np-anotice-stock.eastmoney.com/api/security/ann");
+  url.search = new URLSearchParams({ stock_list: code, ann_type: "A", page_index: "1", page_size: "12", client_source: "web", sr: "-1" });
+  return url;
+}
+
 export function parseVendorPayload(body, callback) {
   const text = body.trim(), prefix = `${callback}(`;
   return JSON.parse(text.startsWith(prefix) ? text.slice(prefix.length, text.lastIndexOf(")")) : text);
@@ -43,6 +49,24 @@ export function companyIndustry(code, data) {
 
 function plainText(value) {
   return value.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+}
+
+export function companyAnnouncements(payload, code) {
+  const rows = payload?.data?.list;
+  if (!Array.isArray(rows)) throw new Error("公司公告数据不可用");
+  const byCode = new Map();
+  for (const row of rows.slice(0, 24)) {
+    const id = row?.art_code;
+    if (typeof id !== "string" || !/^AN\d{12,24}$/.test(id) || typeof row.title !== "string" ||
+        (Array.isArray(row.codes) && row.codes.length && !row.codes.some((item) => item?.stock_code === code))) continue;
+    const title = plainText(row.title.slice(0, 1000));
+    const time = typeof row.notice_date === "string" ? row.notice_date.slice(0, 10) : "";
+    try { validDate(time); } catch { continue; }
+    if (title && !byCode.has(id)) {
+      byCode.set(id, { title, time, url: `https://data.eastmoney.com/notices/detail/${code}/${id}.html`, media: "东方财富" });
+    }
+  }
+  return [...byCode.values()].sort((a, b) => b.time.localeCompare(a.time)).slice(0, 6);
 }
 
 export function normalizeArticles(rows) {

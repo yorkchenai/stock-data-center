@@ -1,5 +1,5 @@
 import { resolveSymbol } from "../../web/engine.mjs";
-import { companyIndustry, companyURL, newsURL, parseVendorPayload, selectArticles, selectCompany } from "../../web/stock-news-source.mjs";
+import { announcementsURL, companyAnnouncements, companyIndustry, companyURL, newsURL, parseVendorPayload, selectArticles, selectCompany } from "../../web/stock-news-source.mjs";
 
 const keywordPattern = /^[\p{Script=Han}a-z0-9 .·＆&＋+（）()、，-]{1,48}$/iu;
 
@@ -63,7 +63,8 @@ export async function fetchPublicStockNews(request, allowedOrigin, ctx, { read =
   if (request.method !== "GET") return send({ status: "method_not_allowed" }, 405);
 
   const url = new URL(request.url), query = url.searchParams;
-  const keyword = query.get("keyword")?.trim(), symbol = query.get("symbol");
+  const announcements = query.has("announcements");
+  const keyword = query.get("keyword")?.trim(), symbol = query.get(announcements ? "announcements" : "symbol");
   let instrument;
   if (query.size !== 1 || url.search.length > 550) return send({ status: "invalid_arguments" }, 400);
   if (symbol) {
@@ -72,14 +73,17 @@ export async function fetchPublicStockNews(request, allowedOrigin, ctx, { read =
     if (symbol !== instrument.market + instrument.code) return send({ status: "invalid_arguments" }, 400);
   } else if (!keyword || !keywordPattern.test(keyword)) return send({ status: "invalid_arguments" }, 400);
 
-  url.search = new URLSearchParams(symbol ? { symbol } : { keyword });
+  url.search = new URLSearchParams(announcements ? { announcements: symbol } : symbol ? { symbol } : { keyword });
   const cache = globalThis.caches?.default, key = new Request(url);
   const cached = await cache?.match(key).catch(() => null);
   if (cached) return new Response(cached.body, { headers: { ...headers, "Content-Type": "application/json" } });
 
   let data;
   try {
-    if (instrument) {
+    if (announcements) {
+      const payload = await readPayload(announcementsURL(instrument.code), read, "https://data.eastmoney.com/", false);
+      data = { symbol, rows: companyAnnouncements(payload, instrument.code) };
+    } else if (instrument) {
       data = { symbol, industry: await industryFor(instrument, read) };
     } else {
       const provider = await readPayload(newsURL(keyword), read, "https://so.eastmoney.com/");
@@ -91,7 +95,7 @@ export async function fetchPublicStockNews(request, allowedOrigin, ctx, { read =
   }
   if (!data) return send({ status: "upstream_unavailable" }, 502);
   if (ctx?.waitUntil && cache) {
-    const entry = Response.json(data, { headers: { "Cache-Control": `public, max-age=${symbol ? 3600 : 60}` } });
+    const entry = Response.json(data, { headers: { "Cache-Control": `public, max-age=${announcements ? 120 : symbol ? 3600 : 60}` } });
     ctx.waitUntil(cache.put(key, entry).catch(() => {}));
   }
   return send(data);

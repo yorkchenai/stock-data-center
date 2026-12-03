@@ -1,4 +1,4 @@
-import { companyIndustry, companyURL, newsURL, normalizeArticles, parseVendorPayload, selectArticles, selectCompany } from "./stock-news-source.mjs";
+import { announcementsURL, companyAnnouncements, companyIndustry, companyURL, newsURL, normalizeArticles, parseVendorPayload, selectArticles, selectCompany } from "./stock-news-source.mjs?v=announcements-1";
 
 // Fall back to an opaque frame on endpoints that do not allow browser fetch.
 function loadIsolatedJSONP(url, callback, select, signal) {
@@ -96,6 +96,17 @@ async function getNews(origin, keyword, signal) {
   return normalizeArticles(rows);
 }
 
+async function getAnnouncements(origin, instrument, signal) {
+  const symbol = instrument.market + instrument.code;
+  const relayed = await loadRelay(origin, { announcements: symbol }, signal);
+  if (relayed?.symbol === symbol && Array.isArray(relayed.rows)) return relayed.rows;
+  const response = await fetch(announcementsURL(instrument.code), {
+    credentials: "omit", redirect: "error", signal: deadline(signal),
+  });
+  if (!response.ok) throw new Error("公司公告数据不可用");
+  return companyAnnouncements(await response.json(), instrument.code);
+}
+
 function searchURL(keyword) {
   const url = new URL("https://so.eastmoney.com/News/s");
   url.searchParams.set("KeyWord", keyword);
@@ -120,6 +131,7 @@ function renderArticles(panel, articles) {
 
 export function initStockNews(section, shortcut, relayOrigin) {
   const primary = section.querySelector("#instrument-news");
+  const announcements = section.querySelector("#company-announcements");
   const industry = section.querySelector("#industry-news");
   const refresh = section.querySelector("button");
   let current, request;
@@ -147,6 +159,21 @@ export function initStockNews(section, shortcut, relayOrigin) {
     }
   }
 
+  async function loadAnnouncements(instrument, signal) {
+    announcements.querySelector("header a").href = `https://data.eastmoney.com/notices/stock/${instrument.code}.html`;
+    renderArticles(announcements, []);
+    const status = announcements.querySelector("[role=status]");
+    status.textContent = "正在获取公告…";
+    try {
+      const articles = await getAnnouncements(relayOrigin, instrument, signal);
+      if (signal.aborted) return;
+      renderArticles(announcements, articles);
+      status.textContent = articles.length ? "" : "暂无公司公告。";
+    } catch {
+      if (!signal.aborted) status.textContent = "公告暂时无法加载，可打开全部公告查看。";
+    }
+  }
+
   async function load() {
     request?.abort();
     request = new AbortController();
@@ -155,7 +182,7 @@ export function initStockNews(section, shortcut, relayOrigin) {
     const stock = instrument.kind === "stock";
     const keyword = name === "名称暂不可用" ? (stock ? instrument.code : "") : name;
     refresh.disabled = true;
-    industry.hidden = !stock;
+    announcements.hidden = industry.hidden = !stock;
     const industryStatus = industry.querySelector("[role=status]");
     const individual = loadPanel(primary, `${stock ? "个股资讯" : "指数资讯"} · ${name}`, keyword, signal, stock && keyword !== instrument.code ? instrument.code : null);
     const byIndustry = stock ? (async () => {
@@ -168,7 +195,7 @@ export function initStockNews(section, shortcut, relayOrigin) {
       if (sector) await loadPanel(industry, `行业资讯 · ${sector}`, sector, signal);
       else industryStatus.textContent = "暂未查到所属行业。";
     })() : null;
-    await Promise.all([individual, byIndustry]);
+    await Promise.all([individual, stock ? loadAnnouncements(instrument, signal) : null, byIndustry]);
     if (!signal.aborted) refresh.disabled = false;
   }
 

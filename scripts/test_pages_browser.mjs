@@ -139,6 +139,13 @@ try {
       await route.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" },
         body: `${searchParams.get("cb")}(${JSON.stringify({ data })});` });
     });
+    await context.route("https://np-anotice-stock.eastmoney.com/api/security/ann?*", async (route) => {
+      assert.equal(new URL(route.request().url()).searchParams.get("stock_list"), "600519");
+      await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, json: { data: { list: [
+        { art_code: "AN202611251234567890", title: "贵州茅台较早公告", notice_date: "2026-11-25" },
+        { art_code: "AN202611271234567890", title: "贵州茅台最新公告", notice_date: "2026-11-27" },
+      ] } } });
+    });
     await page.route("https://push2his.eastmoney.com/**", async (route) => {
       const u = new URL(route.request().url()),
         start = u.searchParams.get("beg"),
@@ -179,6 +186,7 @@ try {
     assert.equal(await news.locator("li a").first().textContent(), "科创50最新报道");
     assert.equal(await news.locator("li").count(), 2);
     assert.equal(await page.locator("#industry-news").isVisible(), false);
+    assert.equal(await page.locator("#company-announcements").isVisible(), false);
     assert.match(
       await page.locator("#data-timestamp").textContent(),
       /非最新行情/,
@@ -325,6 +333,10 @@ try {
       await saved.nth(1).getByRole("button", { name: "sh600519", exact: true }).click();
       await page.waitForFunction(() => document.querySelector("#instrument-name").textContent === "贵州茅台");
       await news.getByRole("link", { name: "贵州茅台最新报道" }).waitFor();
+      const companyAnnouncements = page.locator("#company-announcements");
+      await companyAnnouncements.getByRole("link", { name: "贵州茅台最新公告" }).waitFor();
+      assert.equal(await companyAnnouncements.locator("li a").first().getAttribute("href"),
+        "https://data.eastmoney.com/notices/detail/600519/AN202611271234567890.html");
       const industryNews = page.locator("#industry-news");
       await industryNews.getByRole("link", { name: "酿酒行业最新报道" }).waitFor();
       assert.equal(await industryNews.locator("li small").first().textContent(), "测试来源 · 2026-11-27 14:30");
@@ -350,6 +362,7 @@ try {
       await page.waitForFunction(() => document.querySelector("#instrument-name").textContent === "科创50");
       await news.getByRole("link", { name: "科创50最新报道" }).waitFor();
       assert.equal(await industryNews.isVisible(), false);
+      assert.equal(await companyAnnouncements.isVisible(), false);
       assert.equal(await symbolInput.inputValue(), "sh000688");
       await symbolInput.fill("000001");
       await suggestions.getByRole("button", { name: /上证指数.*sh000001/ }).waitFor();

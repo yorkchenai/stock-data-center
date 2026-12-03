@@ -69,6 +69,31 @@ export function companyAnnouncements(payload, code) {
   return [...byCode.values()].sort((a, b) => b.time.localeCompare(a.time)).slice(0, 6);
 }
 
+export function selectAnnouncementRows(payload) {
+  const list = payload?.data?.list;
+  if (!Array.isArray(list)) return null;
+  return list.slice(0, 24).map((row) => ({
+    art_code: typeof row?.art_code === "string" ? row.art_code.slice(0, 32) : "",
+    title: typeof row?.title === "string" ? row.title.slice(0, 1000) : "",
+    notice_date: typeof row?.notice_date === "string" ? row.notice_date.slice(0, 24) : "",
+    codes: Array.isArray(row?.codes) ? row.codes.slice(0, 20).map((item) => ({
+      stock_code: typeof item?.stock_code === "string" ? item.stock_code.slice(0, 6) : "",
+    })) : [],
+  }));
+}
+
+export function validPublishedAnnouncements(rows) {
+  return Array.isArray(rows) && rows.length <= 6 && rows.every((item) => {
+    if (!item || typeof item.title !== "string" || !item.title || item.title.length > 1000 ||
+        typeof item.media !== "string" || typeof item.url !== "string") return false;
+    try {
+      validDate(item.time);
+      const link = new URL(item.url);
+      return !link.username && !link.password && ["https://data.eastmoney.com", "https://static.cninfo.com.cn"].includes(link.origin);
+    } catch { return false; }
+  });
+}
+
 export function normalizeArticles(rows) {
   const byURL = new Map();
   for (const row of rows) {

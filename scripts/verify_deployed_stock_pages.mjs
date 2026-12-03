@@ -60,6 +60,13 @@ try {
       announcements: announcements.rows?.length ?? 0, latestAnnouncementDate: announcements.rows?.[0]?.time ?? null };
   });
   console.log("Published news relay for sz300078:", JSON.stringify(stockNewsRelay));
+  const announcementSnapshot = await page.evaluate(async () => {
+    const response = await fetch("./stock-announcements-snapshot.json", { cache: "no-store" });
+    if (!response.ok) return { status: response.status };
+    const { entries } = await response.json();
+    return Object.fromEntries(Object.entries(entries).map(([symbol, entry]) => [symbol, entry.rows.length]));
+  });
+  console.log("Published same-origin announcement snapshot:", JSON.stringify(announcementSnapshot));
   await page.locator("#top-time-axis .top-axis-ticks span").first().waitFor();
   assert.equal(await page.locator("#kind").inputValue(), "auto");
   assert.equal(await favorite.textContent(), "加入自选股");

@@ -7,7 +7,7 @@ import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } 
 import { initStockWatchlist } from "./stock-watchlist.mjs?v=transfer-3";
 import { setupSymbolSearch } from "./symbol-search.mjs";
 import { bindTopTimeAxis } from "./top-time-axis.mjs";
-import { initStockNews } from "./stock-news.mjs?v=announcements-1";
+import { initStockNews } from "./stock-news.mjs?v=announcements-2";
 
 const isPages = document.documentElement?.dataset?.mode === "pages";
 let calendarPromise;

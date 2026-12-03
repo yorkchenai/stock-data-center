@@ -1,8 +1,8 @@
-import { announcementsURL, companyAnnouncements, companyIndustry, companyURL, newsURL, normalizeArticles, parseVendorPayload, selectArticles, selectCompany } from "./stock-news-source.mjs?v=announcements-1";
+import { announcementsURL, companyAnnouncements, companyIndustry, companyURL, newsURL, normalizeArticles, parseVendorPayload, selectAnnouncementRows, selectArticles, selectCompany, validPublishedAnnouncements } from "./stock-news-source.mjs?v=announcements-2";
 
 // Fall back to an opaque frame on endpoints that do not allow browser fetch.
 function loadIsolatedJSONP(url, callback, select, signal) {
-  signal.throwIfAborted();
+  if (signal.aborted) throw signal.reason;
   const nonce = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
@@ -52,13 +52,13 @@ async function loadVendorData(url, select, signal) {
   try {
     const response = await fetch(url, {
       credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(2_500)]),
+      signal: deadline(signal, 2_500),
     });
     if (!response.ok) throw new Error(`东方财富 HTTP ${response.status}`);
     const result = select(parseVendorPayload(await response.text(), callback));
     if (result != null) return result;
   } catch {
-    signal.throwIfAborted();
+    if (signal.aborted) throw signal.reason;
   }
   return loadIsolatedJSONP(url, callback, select, signal);
 }
@@ -69,16 +69,30 @@ async function loadRelay(origin, query, signal) {
   url.search = new URLSearchParams(query);
   try {
     const response = await fetch(url, { credentials: "omit", cache: "no-store",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(5_500)]) });
+      signal: deadline(signal, 5_500) });
     return response.ok ? await response.json() : null;
   } catch {
-    signal.throwIfAborted();
+    if (signal.aborted) throw signal.reason;
     return null;
   }
 }
 
-function deadline(signal) {
-  return AbortSignal.any([signal, AbortSignal.timeout(7_000)]);
+function deadline(signal, ms = 7_000) {
+  if (typeof AbortSignal.any === "function" && typeof AbortSignal.timeout === "function") {
+    return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+  }
+  const controller = new AbortController();
+  if (signal.aborted) controller.abort(signal.reason);
+  else {
+    const cancel = () => controller.abort(signal.reason);
+    const timeout = setTimeout(() => controller.abort(new Error("资讯请求超时")), ms);
+    signal.addEventListener("abort", cancel, { once: true });
+    controller.signal.addEventListener("abort", () => {
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", cancel);
+    }, { once: true });
+  }
+  return controller.signal;
 }
 
 async function getIndustry(origin, instrument, signal) {
@@ -99,12 +113,27 @@ async function getNews(origin, keyword, signal) {
 async function getAnnouncements(origin, instrument, signal) {
   const symbol = instrument.market + instrument.code;
   const relayed = await loadRelay(origin, { announcements: symbol }, signal);
-  if (relayed?.symbol === symbol && Array.isArray(relayed.rows)) return relayed.rows;
-  const response = await fetch(announcementsURL(instrument.code), {
-    credentials: "omit", redirect: "error", signal: deadline(signal),
-  });
-  if (!response.ok) throw new Error("公司公告数据不可用");
-  return companyAnnouncements(await response.json(), instrument.code);
+  if (relayed?.symbol === symbol && validPublishedAnnouncements(relayed.rows)) return { articles: relayed.rows };
+  try {
+    const url = announcementsURL(instrument.code);
+    url.searchParams.set("rt", "jsonp");
+    const rows = await loadVendorData(url, selectAnnouncementRows, deadline(signal, 5_000));
+    return { articles: companyAnnouncements({ data: { list: rows } }, instrument.code) };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const response = await fetch(new URL("./stock-announcements-snapshot.json", import.meta.url), {
+      cache: "no-cache", signal: deadline(signal, 3_000),
+    });
+    if (!response.ok) throw error;
+    const snapshot = await response.json();
+    const entry = snapshot.entries?.[symbol];
+    const articles = entry?.rows;
+    const syncedAt = Date.parse(entry?.syncedAt), now = Date.now();
+    if (snapshot.version !== 1 || !Number.isFinite(syncedAt) || syncedAt > now + 120_000 || syncedAt < now - 5 * 86_400_000 ||
+        !validPublishedAnnouncements(articles) || !articles.length) throw error;
+    const date = new Date(syncedAt + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
+    return { articles, synced: date };
+  }
 }
 
 function searchURL(keyword) {
@@ -165,10 +194,10 @@ export function initStockNews(section, shortcut, relayOrigin) {
     const status = announcements.querySelector("[role=status]");
     status.textContent = "正在获取公告…";
     try {
-      const articles = await getAnnouncements(relayOrigin, instrument, signal);
+      const { articles, synced } = await getAnnouncements(relayOrigin, instrument, signal);
       if (signal.aborted) return;
       renderArticles(announcements, articles);
-      status.textContent = articles.length ? "" : "暂无公司公告。";
+      status.textContent = synced ? `公告快照 · 北京时间 ${synced}` : articles.length ? "" : "暂无公司公告。";
     } catch {
       if (!signal.aborted) status.textContent = "公告暂时无法加载，可打开全部公告查看。";
     }

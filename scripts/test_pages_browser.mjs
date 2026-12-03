@@ -115,6 +115,7 @@ try {
     const requests = [];
     page.on("request", (request) => requests.push(request.url()));
     let industryUnavailable = false;
+    let announcementsUnavailable = false;
     const newsFixture = (title, date, id) => ({
       title, date, mediaName: "测试来源", url: `https://finance.eastmoney.com/a/${id}.html`,
     });
@@ -141,11 +142,18 @@ try {
     });
     await context.route("https://np-anotice-stock.eastmoney.com/api/security/ann?*", async (route) => {
       assert.equal(new URL(route.request().url()).searchParams.get("stock_list"), "600519");
+      if (announcementsUnavailable) return route.abort("failed");
       await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, json: { data: { list: [
         { art_code: "AN202611251234567890", title: "贵州茅台较早公告", notice_date: "2026-11-25" },
         { art_code: "AN202611271234567890", title: "贵州茅台最新公告", notice_date: "2026-11-27" },
       ] } } });
     });
+    await context.route("**/stock-announcements-snapshot.json", (route) => route.fulfill({ json: {
+      version: 1, entries: { sh600519: { syncedAt: new Date().toISOString(), rows: [{
+        title: "贵州茅台同站公告快照", time: "2026-11-27", media: "巨潮资讯",
+        url: "https://static.cninfo.com.cn/finalpage/2026-11-27/1225484654.PDF",
+      }] } },
+    } }));
     await page.route("https://push2his.eastmoney.com/**", async (route) => {
       const u = new URL(route.request().url()),
         start = u.searchParams.get("beg"),
@@ -341,9 +349,13 @@ try {
       await industryNews.getByRole("link", { name: "酿酒行业最新报道" }).waitFor();
       assert.equal(await industryNews.locator("li small").first().textContent(), "测试来源 · 2026-11-27 14:30");
       industryUnavailable = true;
+      announcementsUnavailable = true;
+      await page.evaluate(() => { AbortSignal.any = undefined; });
       await page.getByRole("button", { name: "刷新资讯" }).click();
       await industryNews.getByText("暂未查到所属行业").waitFor();
       await news.getByRole("link", { name: "贵州茅台最新报道" }).waitFor();
+      await companyAnnouncements.getByRole("link", { name: "贵州茅台同站公告快照" }).waitFor();
+      await companyAnnouncements.getByText(/公告快照 · 北京时间/).waitFor();
       assert.equal(await page.locator("#stock-analysis").isVisible(), true);
       assert.equal(await page.locator("#kind").inputValue(), "auto");
       await page.locator("#show-stock-watchlist").click();

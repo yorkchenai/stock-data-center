@@ -7,6 +7,7 @@ import { browserModelVersion, getPageSnapshot, snapshotNote, snapshotsEnabled } 
 import { initStockWatchlist } from "./stock-watchlist.mjs?v=transfer-3";
 import { setupSymbolSearch } from "./symbol-search.mjs";
 import { bindTopTimeAxis } from "./top-time-axis.mjs";
+import { initStockNews } from "./stock-news.mjs";
 
 const isPages = document.documentElement?.dataset?.mode === "pages";
 let calendarPromise;
@@ -86,6 +87,9 @@ const symbolSearch = setupSymbolSearch({
   results: elements["symbol-suggestions"],
   submit: () => elements["query-form"].requestSubmit(),
 });
+const updateStockNews = isPages
+  ? initStockNews(document.getElementById("stock-news"), document.getElementById("stock-news-link"))
+  : null;
 const detailGroups = [
   [
     "价格与均线",
@@ -571,6 +575,7 @@ function displayDataset(dataset) {
   const lastDate = dataset.rows.at(-1).date;
   elements["loaded-range"].textContent = `载入范围 ${firstDate} — ${lastDate}`;
   watchlist.updateQuote(dataset, name);
+  updateStockNews?.(instrument, name);
   for (const input of [elements["display-start"], elements["display-end"]]) {
     input.min = firstDate;
     input.max = lastDate;

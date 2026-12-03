@@ -30,6 +30,13 @@ try {
   assert.equal(await appearance(), "day");
   const favorite = page.locator("#favorite-current-stock:enabled");
   await favorite.waitFor();
+  await page.locator("#stock-news-link").waitFor({ timeout: 10_000 });
+  await page.locator("#stock-news button:enabled").waitFor({ timeout: 12_000 });
+  console.log("Published index news:", JSON.stringify({
+    articles: await page.locator("#instrument-news li").count(),
+    status: await page.locator("#instrument-news [role=status]").textContent(),
+    latest: await page.locator("#instrument-news li small").allTextContents().then((dates) => dates[0] ?? null),
+  }));
   await page.locator("#top-time-axis .top-axis-ticks span").first().waitFor();
   assert.equal(await page.locator("#kind").inputValue(), "auto");
   assert.equal(await favorite.textContent(), "加入自选股");

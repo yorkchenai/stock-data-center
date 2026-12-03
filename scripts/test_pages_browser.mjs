@@ -114,6 +114,31 @@ try {
     page.on("pageerror", (error) => errors.push(error.stack??error.message));
     const requests = [];
     page.on("request", (request) => requests.push(request.url()));
+    let industryUnavailable = false;
+    const newsFixture = (title, date, id) => ({
+      title, date, mediaName: "测试来源", url: `https://finance.eastmoney.com/a/${id}.html`,
+    });
+    await context.route("https://search-api-web.eastmoney.com/search/jsonp?*", async (route) => {
+      const { searchParams } = new URL(route.request().url());
+      const { keyword, param } = JSON.parse(searchParams.get("param"));
+      assert.equal(param.cmsArticleWebOld.sort, "time");
+      const articles = [
+        newsFixture(`${keyword}较早报道`, "2026-11-25 13:00:00", 1),
+        newsFixture(`<em>${keyword}</em>最新报道`, "2026-11-27 14:30:00", 2),
+        newsFixture("日期格式无效", "2026-02-30 13:00:00", 3),
+        { ...newsFixture("无效链接", "2026-11-28 15:00:00", 4), url: "javascript:alert(1)" },
+      ];
+      const result = keyword === "酿酒行业" ? { cmsArticleWebOld: { list: articles } } : { cmsArticleWebOld: articles };
+      await route.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" },
+        body: `${searchParams.get("cb")}(${JSON.stringify({ result })});` });
+    });
+    await context.route("https://push2.eastmoney.com/api/qt/stock/get?*", async (route) => {
+      const { searchParams } = new URL(route.request().url());
+      assert.equal(searchParams.get("secid"), "1.600519");
+      const data = { f57: "600519", f127: industryUnavailable ? "-" : "酿酒行业" };
+      await route.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" },
+        body: `${searchParams.get("cb")}(${JSON.stringify({ data })});` });
+    });
     await page.route("https://push2his.eastmoney.com/**", async (route) => {
       const u = new URL(route.request().url()),
         start = u.searchParams.get("beg"),
@@ -149,6 +174,11 @@ try {
     await page.waitForFunction(() =>
       document.querySelector("#history-label").textContent.includes("1,551"),
     );
+    const news = page.locator("#instrument-news");
+    await news.getByRole("link", { name: "科创50最新报道" }).waitFor();
+    assert.equal(await news.locator("li a").first().textContent(), "科创50最新报道");
+    assert.equal(await news.locator("li").count(), 2);
+    assert.equal(await page.locator("#industry-news").isVisible(), false);
     assert.match(
       await page.locator("#data-timestamp").textContent(),
       /非最新行情/,
@@ -294,6 +324,14 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       await saved.nth(1).getByRole("button", { name: "sh600519", exact: true }).click();
       await page.waitForFunction(() => document.querySelector("#instrument-name").textContent === "贵州茅台");
+      await news.getByRole("link", { name: "贵州茅台最新报道" }).waitFor();
+      const industryNews = page.locator("#industry-news");
+      await industryNews.getByRole("link", { name: "酿酒行业最新报道" }).waitFor();
+      assert.equal(await industryNews.locator("li small").first().textContent(), "测试来源 · 2026-11-27 14:30");
+      industryUnavailable = true;
+      await page.getByRole("button", { name: "刷新资讯" }).click();
+      await industryNews.getByText("暂未查到所属行业").waitFor();
+      await news.getByRole("link", { name: "贵州茅台最新报道" }).waitFor();
       assert.equal(await page.locator("#stock-analysis").isVisible(), true);
       assert.equal(await page.locator("#kind").inputValue(), "auto");
       await page.locator("#show-stock-watchlist").click();
@@ -310,6 +348,8 @@ try {
       await suggestions.getByRole("button", { name: /科创50.*sh000688/ }).waitFor();
       await symbolInput.press("Enter");
       await page.waitForFunction(() => document.querySelector("#instrument-name").textContent === "科创50");
+      await news.getByRole("link", { name: "科创50最新报道" }).waitFor();
+      assert.equal(await industryNews.isVisible(), false);
       assert.equal(await symbolInput.inputValue(), "sh000688");
       await symbolInput.fill("000001");
       await suggestions.getByRole("button", { name: /上证指数.*sh000001/ }).waitFor();

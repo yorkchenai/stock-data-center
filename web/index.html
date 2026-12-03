@@ -6,10 +6,10 @@
     <title>行情研究室 · 股票技术分析</title>
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-    <link rel="stylesheet" href="./style.css?v=indicator-thresholds-2" />
+    <link rel="stylesheet" href="./style.css?v=stock-news-1" />
     <link rel="stylesheet" href="./sections.css?v=watchlist-transfer-1" />
     <script src="./vendor/lightweight-charts-5.2.0.js" defer></script>
-    <script src="./app.mjs?v=indicator-thresholds-4" type="module"></script>
+    <script src="./app.mjs?v=stock-news-1" type="module"></script>
     <script src="./theme.js?v=1"></script>
     <link rel="stylesheet" href="./theme.css?v=1">
   </head>
@@ -97,6 +97,7 @@
           <div class="instrument-heading">
             <h1 id="instrument-name">科创50</h1>
             <button id="favorite-current-stock" class="stock-watchlist-button" type="button" aria-pressed="false" disabled>加入自选股</button>
+            <a id="stock-news-link" href="#stock-news" hidden>相关资讯</a>
           </div>
           <span id="instrument-code">sh000688 · 指数</span>
           <p id="favorite-current-status" class="stock-watchlist-note" role="status"></p>
@@ -204,6 +205,30 @@
           </details>
         </aside>
       </div>
+      <section id="stock-news" class="stock-news" aria-labelledby="stock-news-title" hidden>
+        <header class="stock-news-heading">
+          <h2 id="stock-news-title">最新资讯</h2>
+          <button class="secondary" type="button">刷新资讯</button>
+        </header>
+        <div class="stock-news-grid">
+          <section id="instrument-news" aria-labelledby="instrument-news-title">
+            <header>
+              <h3 id="instrument-news-title">个股资讯</h3>
+              <a target="_blank" rel="noopener noreferrer" hidden>东方财富搜索</a>
+            </header>
+            <p role="status"></p>
+            <ul></ul>
+          </section>
+          <section id="industry-news" aria-labelledby="industry-news-title" hidden>
+            <header>
+              <h3 id="industry-news-title">行业资讯</h3>
+              <a target="_blank" rel="noopener noreferrer" hidden>东方财富搜索</a>
+            </header>
+            <p role="status"></p>
+            <ul></ul>
+          </section>
+        </div>
+      </section>
       </section>
     </main>
   </body>

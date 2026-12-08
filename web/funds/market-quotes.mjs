@@ -41,7 +41,7 @@ export function readIndexSnapshot(data, now = Date.now()) {
   return new Map(entries.map(([id,value])=>[id,{...value,snapshot:true}]));
 }
 
-export async function fetchMarketQuotes(ids, now = Date.now(), read = fetch, relayOrigin) {
+export async function fetchMarketQuotes(ids, now = Date.now(), read = fetch, relayOrigin, dataDate = shanghaiDate(now)) {
   if (!ids.length) return new Map();
   const batches = [];
   for (let start=0; start<ids.length; start+=50) batches.push(ids.slice(start,start+50));
@@ -50,7 +50,7 @@ export async function fetchMarketQuotes(ids, now = Date.now(), read = fetch, rel
     const relayed=relayOrigin ? await relayData(relayOrigin,{ids:batch.join(",")},read).catch(()=>null) : null;
     const results=new Map(Array.isArray(relayed?.quotes)?relayed.quotes.flatMap((row)=>quote(row,requested,now)):[]);
     for (const host of eastmoneyIndexHosts) {
-      const remaining=batch.filter((id)=>!results.has(id));
+      const remaining=batch.filter((id)=>(results.get(id)?.date??"")<dataDate);
       if (!remaining.length) break;
       const url = new URL("/api/qt/ulist.np/get",host);
       url.search = new URLSearchParams({
@@ -64,7 +64,7 @@ export async function fetchMarketQuotes(ids, now = Date.now(), read = fetch, rel
         if (!row) continue;
         for (const [id,value] of quote({id:`${row.f13}.${row.f12}`,
           close:Number(row.f2),previousClose:Number(row.f18),asOf:Number(row.f124)*1000},missing,now)) {
-          results.set(id,value);
+          if (value.asOf>(results.get(id)?.asOf??0)) results.set(id,value);
         }
       }
     }

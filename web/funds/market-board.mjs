@@ -2,7 +2,7 @@ import { validDate } from "../engine.mjs";
 import { eastmoneyURL, fetchTencent } from "../providers.mjs";
 import { marketClock } from "../timeframes.mjs";
 import { shanghaiToday } from "./data.mjs";
-import { eastmoneyIndexHosts, fetchMarketQuotes, fetchRelayIndexHistory, readIndexSnapshot } from "./market-quotes.mjs?v=index-relay-3";
+import { eastmoneyIndexHosts, fetchMarketQuotes, fetchRelayIndexHistory, readIndexSnapshot } from "./market-quotes.mjs?v=index-session-1";
 import { commonIndexes as common, defaultMarketIndexes, marketIndexStorageKey as storageKey,
   marketIndexesChanged, readStoredMarketIndexes, visibleIndexCount as limit } from "./market-index-selection.mjs";
 
@@ -38,10 +38,10 @@ async function readJSON(url) {
 }
 
 async function loadIndex(id) {
-  if (relayOrigin) {
-    const history=await fetchRelayIndexHistory(relayOrigin,id).catch(()=>null);
-    if (history) return history;
-  }
+  const lastDate=(history)=>[history?.intraday?.date??"",history?.rows.at(-1)?.date??""].sort().at(-1);
+  let best=relayOrigin ? await fetchRelayIndexHistory(relayOrigin,id).catch(()=>null) : null;
+  const dataDate=marketClock(calendar).dataDate??shanghaiToday();
+  if (lastDate(best)>=dataDate) return best;
   const [market, code] = id.split(".");
   const instrument = {market:market==="1" ? "sh" : "sz",code,kind:"index"};
   const end = shanghaiToday();
@@ -62,13 +62,15 @@ async function loadIndex(id) {
         return {date,close};
       }).sort((a,b) => a.date.localeCompare(b.date));
     }));
-    return {rows,source:"东方财富"};
-  } catch (error) {
-    if (!/^(?:1\.000|0\.399)\d{3}$/.test(id)) throw error;
-    const rows = await fetchTencent(instrument,start,end,readJSON);
-    if (!rows.length) throw error;
-    return {rows,source:"腾讯财经"};
+    const history={rows,source:"东方财富"};
+    if (lastDate(history)>lastDate(best)) best=history;
+  } catch {}
+  if (lastDate(best)<dataDate && /^(?:1\.000|0\.399)\d{3}$/.test(id)) {
+    const rows=await fetchTencent(instrument,start,end,readJSON).catch(()=>[]);
+    const history={rows,source:"腾讯财经"};
+    if (lastDate(history)>lastDate(best)) best=history;
   }
+  return best;
 }
 
 function trend(rows,positive) {
@@ -99,7 +101,7 @@ function node(type,text,className) {
   if (className) element.className=className;
   return element;
 }
-function renderQuote(element,id) {
+function cardQuote(id) {
   const quote = quotes.get(id);
   const rows = quote?.rows??[];
   const daily = rows.at(-1), intraday = liveQuotes.get(id);
@@ -109,7 +111,11 @@ function renderQuote(element,id) {
   const current = timestampKey(intraday)>=timestampKey(minute) ? intraday : minute;
   const newest = timestampKey(snapshot)>timestampKey(current) ? snapshot : current;
   const live = newest && (!daily || newest.date>=daily.date) ? newest : null;
-  const latest = live??daily;
+  return {quote,rows,daily,minute,live,latest:live??daily};
+}
+
+function renderQuote(element,id) {
+  const {quote,rows,daily,minute,live,latest}=cardQuote(id);
   if (!latest) {
     element.replaceChildren(node("p",quote===null || failedQuotes.has(id)?"行情暂不可用":"载入中…","fund-note"));
     return;
@@ -199,7 +205,8 @@ function refresh() {
 async function updateQuotes(ids) {
   if (pending || !ids.length) return;
   pending = new Set(ids);
-  const latest = await fetchMarketQuotes(ids,Date.now(),fetch,relayOrigin).catch(()=>new Map());
+  const now=Date.now();
+  const latest = await fetchMarketQuotes(ids,now,fetch,relayOrigin,marketClock(calendar,now).dataDate??undefined).catch(()=>new Map());
   for (const id of ids) {
     const current=latest.get(id);
     if (current && (liveQuotes.get(id)?.asOf??0)<=current.asOf) liveQuotes.set(id,current);
@@ -211,16 +218,20 @@ async function updateQuotes(ids) {
   const added = visibleIds.some((id)=>!pending.has(id));
   pending = null;
   if (visible() && added) void updateQuotes(visibleIds);
+  if (visible() && marketClock(calendar).phase==="break") quoteLoop(false);
 }
 
 function quoteLoop(request = true) {
   clearTimeout(timer);
   if (!visible()) return;
   const now=Date.now(), clock=marketClock(calendar,now);
-  const polling=clock.phase==="trading" || clock.phase==="unknown";
-  quoteStatus.textContent=clock.phase==="break" ? "午间休市 · 北京时间 13:00 继续刷新" :
+  const ids=visibleIndexes().map(({id})=>id);
+  const lunchRetry=clock.phase==="break" && ids.some((id)=>(cardQuote(id).latest?.date??"")<clock.dataDate);
+  const polling=clock.phase==="trading" || clock.phase==="unknown" || lunchRetry;
+  quoteStatus.textContent=lunchRetry ? "午间休市 · 正在补取今日行情" :
+    clock.phase==="break" ? "午间休市 · 北京时间 13:00 继续刷新" :
     polling ? "盘中每 60 秒刷新 · 北京时间" : "休市 · 显示最近行情（北京时间）";
-  if (request) void updateQuotes(visibleIndexes().map(({id})=>id));
+  if (request) void updateQuotes(ids);
   if (polling || clock.next!==null) {
     const delay=Math.min(polling?interval:86_400_000,clock.next===null?Infinity:Math.max(500,clock.next-now));
     timer=setTimeout(quoteLoop,delay);
@@ -345,6 +356,7 @@ observation.observe(list,{attributes:true,attributeFilter:["hidden"]});
 observation.observe(detail,{attributes:true,attributeFilter:["hidden"]});
 window.addEventListener("sdc-theme-change",() => {if (!list.hidden && detail.hidden) render();});
 document.addEventListener("visibilitychange",refreshVisible);
+window.addEventListener("online",refreshVisible);
 function reloadSelection() {
   selected = selectedIndexes();
   refreshVisible();

@@ -127,25 +127,35 @@ try {
   }
   const desktopIndexPage = await browser.newPage({viewport:{width:1440,height:900}});
   try {
-    await desktopIndexPage.clock.install({time:new Date("2026-11-30T02:00:00Z")});
+    await desktopIndexPage.clock.install({time:new Date("2026-11-30T04:05:00Z")});
     await desktopIndexPage.addInitScript(() => localStorage.setItem("stock-data-center.market-indexes.v1",JSON.stringify([
       {id:"90.BK1036",name:"半导体"},{id:"2.931865",name:"中证半导"},
     ])));
     await desktopIndexPage.route(origin+"funds.html**",(route)=>route.fulfill({contentType:"text/html",
       body:file.replace(/ data-analysis-origin="[^"]+"/,"").replace("<html ",'<html data-analysis-origin="https://index.test" ')}));
-    await desktopIndexPage.route("https://index.test/**",(route)=>route.abort());
+    const previous=Date.parse("2026-11-27T07:00:00Z"), morning=Date.parse("2026-11-30T03:30:00Z");
+    let batches=0;
+    await desktopIndexPage.route("https://index.test/api/index-market**",(route)=>{
+      const query=new URL(route.request().url()).searchParams;
+      if (!query.has("ids")) return route.abort();
+      batches++;
+      return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{quotes:[
+        {id:"90.BK1036",close:110,previousClose:100,asOf:previous},
+      ]}});
+    });
     await desktopIndexPage.route("https://push2his.eastmoney.com/**",(route)=>route.abort());
     await desktopIndexPage.route("https://push2.eastmoney.com/**",(route)=>{
       const url=new URL(route.request().url());
       if (!url.pathname.endsWith("/ulist.np/get")) return route.abort();
       return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{data:{diff:[
-        {f13:90,f12:"BK1036",f2:120,f18:100,f124:1796004000},
+        {f13:90,f12:"BK1036",f2:120,f18:100,f124:morning/1000},
+        ...(batches>1 ? [{f13:2,f12:"931865",f2:105,f18:90,f124:morning/1000}] : []),
       ]}}});
     });
     await desktopIndexPage.route(origin+"funds/market-index-snapshot.json",(route)=>route.fulfill({json:{
       version:1,quotes:[
-        {id:"90.BK1036",close:110,previousClose:100,asOf:1796003940000},
-        {id:"2.931865",close:90,previousClose:100,asOf:1796003940000},
+        {id:"90.BK1036",close:110,previousClose:100,asOf:previous},
+        {id:"2.931865",close:90,previousClose:100,asOf:previous},
       ],
     }}));
     await desktopIndexPage.goto(origin+"funds.html");
@@ -153,8 +163,13 @@ try {
     const cached=desktopIndexPage.locator('[data-index-quote="2.931865"]');
     await direct.getByText("120.00",{exact:true}).waitFor();
     await cached.getByText("90.00",{exact:true}).waitFor();
-    assert.match(await direct.locator("small").textContent(),/10:00 · 东方财富$/);
-    assert.match(await cached.locator("small").textContent(),/09:59 · 东方财富 · 最近快照$/);
+    assert.match(await direct.locator("small").textContent(),/2026-11-30 11:30 · 东方财富$/);
+    assert.match(await cached.locator("small").textContent(),/2026-11-27 15:00 · 东方财富 · 最近快照$/);
+    await desktopIndexPage.getByText("午间休市 · 正在补取今日行情",{exact:true}).waitFor();
+    await desktopIndexPage.clock.fastForward(61_000);
+    await cached.getByText("105.00",{exact:true}).waitFor();
+    await desktopIndexPage.getByText("午间休市 · 北京时间 13:00 继续刷新",{exact:true}).waitFor();
+    assert.match(await cached.locator("small").textContent(),/2026-11-30 11:30 · 东方财富$/);
   } finally {
     await desktopIndexPage.close();
   }

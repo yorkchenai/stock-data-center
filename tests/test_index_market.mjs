@@ -48,6 +48,27 @@ test("renders a valid relayed index quote and history even when the browser cann
   });
 });
 
+test("keeps trying quote sources when the relay or first upstream returns yesterday's data",async()=>{
+  const chip="90.BK1036", sector="2.931865";
+  const yesterday=Date.parse("2026-11-27T07:00:00Z"), earlier=Date.parse("2026-11-26T07:00:00Z");
+  const requests=[];
+  const read=async(url)=>{
+    if (url.origin===relay) return Response.json({quotes:[chip,sector].map((id)=>({id,close:100,previousClose:99,asOf:yesterday}))});
+    requests.push(url.searchParams.get("secids"));
+    const first=url.hostname==="push2his.eastmoney.com";
+    return Response.json({data:{diff:first ? [{f13:90,f12:"BK1036",f2:99,f18:98,f124:earlier/1000}] :
+      [{f13:90,f12:"BK1036",f2:110,f18:100,f124:now/1000}]}});
+  };
+  const results=await fetchMarketQuotes([chip,sector],now,read,relay);
+  assert.deepEqual(requests,Array(2).fill(`${chip},${sector}`));
+  assert.equal(results.get(chip).close,110);
+  assert.equal(results.get(chip).date,"2026-11-30");
+  assert.equal(results.get(sector).asOf,yesterday);
+  requests.length=0;
+  await fetchMarketQuotes([chip,sector],now,read,relay,"2026-11-27");
+  assert.deepEqual(requests,[]);
+});
+
 test("provides real intraday points when the vendor cannot provide daily history",async()=>{
   const id="90.BK1036";
   const read=async(url)=>url.pathname.endsWith("/trends2/get") ? Response.json({data:{

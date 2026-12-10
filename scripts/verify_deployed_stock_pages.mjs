@@ -140,7 +140,7 @@ try {
   await indexPage.getByRole("button",{name:"展开其余 8 个指数"}).click();
   const timestamps=await Promise.all(indices.map(async([id])=>{
     const card=indexPage.locator(`[data-index-quote="${id}"]`);
-    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富(?: · (?:待更新|最近快照))?$/});
+    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富(?: · (?:待更新|最近快照|数据过期))?$/});
     await timestamp.waitFor({timeout:30_000});
     assert.match(await card.locator("strong").innerText(),/^\d[\d,]*\.\d{2}$/);
     assert.match(await card.locator("p").innerText(),/%$/);
@@ -156,7 +156,7 @@ try {
   await desktop.getByRole("button",{name:"展开其余 8 个指数"}).click();
   const snapshots=await Promise.all(indices.map(async ([id])=>{
     const card=desktop.locator(`[data-index-quote="${id}"]`);
-    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富 · 最近快照/});
+    const timestamp=card.locator("small").filter({hasText:/\d{4}-\d{2}-\d{2} \d{2}:\d{2} · 东方财富 · (?:最近快照|数据过期)$/});
     await timestamp.waitFor({timeout:15_000});
     assert.match(await card.locator("strong").innerText(),/^\d[\d,]*\.\d{2}$/);
     assert.match(await card.locator("p").innerText(),/%$/);

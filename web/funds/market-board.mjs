@@ -2,7 +2,7 @@ import { validDate } from "../engine.mjs";
 import { eastmoneyURL, fetchTencent } from "../providers.mjs";
 import { marketClock } from "../timeframes.mjs";
 import { shanghaiToday } from "./data.mjs";
-import { eastmoneyIndexHosts, fetchMarketQuotes, fetchRelayIndexHistory, readIndexSnapshot } from "./market-quotes.mjs?v=index-session-1";
+import { eastmoneyIndexHosts, fetchMarketQuotes, fetchRelayIndexHistory, readIndexSnapshot } from "./market-quotes.mjs?v=sector-refresh-1";
 import { commonIndexes as common, defaultMarketIndexes, marketIndexStorageKey as storageKey,
   marketIndexesChanged, readStoredMarketIndexes, visibleIndexCount as limit } from "./market-index-selection.mjs";
 
@@ -17,12 +17,13 @@ const picker = $("index-picker"), toggle = $("index-search-toggle"), input = $("
 const results = $("index-options"), status = $("index-search-status");
 const quotes = new Map();
 const liveQuotes = new Map(), failedQuotes = new Set();
-let snapshotQuotes = new Map(), snapshotRequest;
+let snapshotQuotes = new Map(), snapshotRequest, snapshotLoaded = false;
 const interval = 60_000;
 const quoteStatus = $("index-quote-status");
+const refreshButton = $("index-refresh"), refreshStatus = $("index-refresh-status");
 let calendar, timer, pending;
 let directory, expanded = false, searchVersion = 0;
-const historyPending = new Set(), historyAttempt = new Map();
+const historyPending = new Map(), historyAttempt = new Map();
 const historyRetryMs = 5 * 60_000;
 // Exact Tencent code/name identities verified by provider probe 48511527330.
 const verifiedTencentSectorNames = new Map([["0.399262","数字经济"],["0.980017","国证芯片"],["0.980022","机器人产业"]]);
@@ -35,8 +36,8 @@ function selectedIndexes() {
 }
 let selected = selectedIndexes();
 
-async function readJSON(url) {
-  const response = await fetch(url,{credentials:"omit",signal:AbortSignal.timeout(7000)});
+async function readJSON(url,cache="default") {
+  const response = await fetch(url,{credentials:"omit",cache,signal:AbortSignal.timeout(7000)});
   if (!response.ok) throw new Error("指数数据暂不可用");
   return response.json();
 }
@@ -55,7 +56,7 @@ async function loadIndex(id) {
     url.searchParams.set("secid",id);
     url.searchParams.set("lmt","40");
     const rows = await Promise.any(eastmoneyIndexHosts.map(async (host) => {
-      const {data} = await readJSON(new URL(url.pathname+url.search,host));
+      const {data} = await readJSON(new URL(url.pathname+url.search,host),"no-store");
       if (data?.code !== code || data.market !== Number(market) || !data.klines?.length)
         throw new Error("指数行情缺失");
       return data.klines.map((line) => {
@@ -72,7 +73,7 @@ async function loadIndex(id) {
   if (lastDate(best)<dataDate && (/^(?:1\.000|0\.399)\d{3}$/.test(id) || verifiedTencentSectorNames.has(id))) {
     const expectedName=verifiedTencentSectorNames.get(id);
     const read=async url=>{
-      const payload=await readJSON(url);
+      const payload=await readJSON(url,"no-store");
       if (expectedName) {
         const key=instrument.market+instrument.code;
         const identity=payload?.data?.[key]?.qt?.[key];
@@ -199,51 +200,66 @@ function render() {
 }
 
 function refreshHistory(id, force=false) {
-  if (historyPending.has(id)) return;
+  if (historyPending.has(id)) return historyPending.get(id);
   const now=Date.now(), target=marketClock(calendar,now).dataDate??shanghaiToday();
   const old=quotes.get(id);
   const oldDate=[old?.intraday?.date??"",old?.rows.at(-1)?.date??""].sort().at(-1);
   if (!force && (oldDate>=target || now-(historyAttempt.get(id)??0)<historyRetryMs)) return;
-  historyPending.add(id); historyAttempt.set(id,now);
-  void loadIndex(id).catch(()=>null).then(next=>{
+  historyAttempt.set(id,now);
+  const task=loadIndex(id).catch(()=>null).then(next=>{
     const nextDate=[next?.intraday?.date??"",next?.rows.at(-1)?.date??""].sort().at(-1);
     if (!old || nextDate>=oldDate && next) quotes.set(id,next);
     updateCard(id);
   }).finally(()=>historyPending.delete(id));
+  historyPending.set(id,task);
+  return task;
+}
+
+function refreshSnapshot(force=false) {
+  if (!analysisOrigin || portfolioApp==="true") return;
+  if (snapshotRequest) return snapshotRequest;
+  if (snapshotLoaded && !force) return;
+  const url=new URL("./market-index-snapshot.json",import.meta.url);
+  if (force) url.searchParams.set("refresh",String(Date.now()));
+  snapshotRequest=readJSON(url,"no-store")
+    .then((data)=>{
+      for (const [id,value] of readIndexSnapshot(data)) {
+        if (value.asOf>=(snapshotQuotes.get(id)?.asOf??0)) snapshotQuotes.set(id,value);
+      }
+      snapshotLoaded=true;
+      for (const {id} of visibleIndexes()) updateCard(id);
+    }).catch(()=>{}).finally(()=>{snapshotRequest=null;});
+  return snapshotRequest;
 }
 
 function refresh() {
   render();
-  if (analysisOrigin && portfolioApp!=="true" && !snapshotRequest) {
-    snapshotRequest = readJSON(new URL("./market-index-snapshot.json",import.meta.url))
-      .then((data)=>{
-        snapshotQuotes = readIndexSnapshot(data);
-        for (const {id} of visibleIndexes()) updateCard(id);
-      }).catch(()=>{snapshotRequest=null;});
-  }
-  for (const {id} of visibleIndexes()) {
-    refreshHistory(id);
-  }
+  void refreshSnapshot();
   quoteLoop();
 }
 
-async function updateQuotes(ids) {
-  if (pending || !ids.length) return;
-  pending = new Set(ids);
-  const now=Date.now();
-  const latest = await fetchMarketQuotes(ids,now,fetch,relayOrigin,marketClock(calendar,now).dataDate??undefined).catch(()=>new Map());
-  for (const id of ids) {
-    const current=latest.get(id);
-    if (current && (liveQuotes.get(id)?.asOf??0)<=current.asOf) liveQuotes.set(id,current);
-    if (current) failedQuotes.delete(id);
-    else failedQuotes.add(id);
-    updateCard(id);
+function updateQuotes(ids) {
+  if (!ids.length) return;
+  if (pending) {
+    const remaining=ids.filter((id)=>!pending.ids.has(id));
+    return remaining.length ? pending.task.then(()=>updateQuotes(remaining)) : pending.task;
   }
-  const visibleIds = visibleIndexes().map(({id})=>id);
-  const added = visibleIds.some((id)=>!pending.has(id));
-  pending = null;
-  if (visible() && added) void updateQuotes(visibleIds);
-  if (visible() && marketClock(calendar).phase==="break") quoteLoop(false);
+  const now=Date.now();
+  const task=fetchMarketQuotes(ids,now,fetch,relayOrigin,marketClock(calendar,now).dataDate??undefined).catch(()=>new Map())
+    .then((latest)=>{
+      for (const id of ids) {
+        const current=latest.get(id);
+        if (current && (liveQuotes.get(id)?.asOf??0)<=current.asOf) liveQuotes.set(id,current);
+        if (current) failedQuotes.delete(id);
+        else failedQuotes.add(id);
+        updateCard(id);
+      }
+    }).finally(()=>{
+      pending=null;
+      if (visible() && marketClock(calendar).phase==="break") quoteLoop(false);
+    });
+  pending={ids:new Set(ids),task};
+  return task;
 }
 
 function quoteLoop(request = true) {
@@ -395,9 +411,28 @@ window.addEventListener("storage",(event)=>{
   if (event.key===storageKey || event.key===null) reloadSelection();
 });
 window.addEventListener("pageshow",(event)=>{if (event.persisted) reloadSelection();});
-$("index-refresh").addEventListener("click",()=>{
-  for (const {id} of visibleIndexes()) refreshHistory(id,true);
-  refreshVisible();
+refreshButton.addEventListener("click",async()=>{
+  const ids=visibleIndexes().map(({id})=>id);
+  refreshStatus.hidden=false;
+  if (!ids.length) {
+    refreshStatus.textContent="暂无可刷新的指数。";
+    return;
+  }
+  refreshButton.disabled=true;
+  refreshButton.textContent="刷新中…";
+  refreshStatus.textContent=`正在检查 ${ids.length} 个指数的最新行情…`;
+  try {
+    await Promise.all([refreshSnapshot(true),updateQuotes(ids),...ids.map((id)=>refreshHistory(id,true))]);
+    const target=marketClock(calendar).dataDate??shanghaiToday();
+    const current=ids.filter((id)=>(cardQuote(id).latest?.date??"")>=target).length;
+    refreshStatus.textContent=`刷新完成 · ${target} 行情 ${current}/${ids.length} 个`+
+      (current<ids.length?`，${ids.length-current} 个尚未取到。`:"。");
+  } catch {
+    refreshStatus.textContent="刷新未完成，请稍后重试。";
+  } finally {
+    refreshButton.disabled=false;
+    refreshButton.textContent="刷新指数";
+  }
 });
 void readJSON(new URL("../calendar.json",import.meta.url)).then((data)=>{calendar=data;quoteLoop(false);}).catch(()=>{});
 if (!new URLSearchParams(location.search).has("fund")) refreshVisible();

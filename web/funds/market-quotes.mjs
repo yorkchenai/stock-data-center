@@ -1,6 +1,7 @@
 import { shanghaiDate } from "../timeframes.mjs";
 
 export const eastmoneyIndexHosts = ["https://push2his.eastmoney.com", "https://push2.eastmoney.com"];
+const eastmoneyQuoteHosts = [...eastmoneyIndexHosts,"https://push2delay.eastmoney.com"];
 const timeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone:"Asia/Shanghai", hour:"2-digit", minute:"2-digit", hourCycle:"h23",
 });
@@ -49,7 +50,7 @@ export async function fetchMarketQuotes(ids, now = Date.now(), read = fetch, rel
     const requested=new Set(batch);
     const relayed=relayOrigin ? await relayData(relayOrigin,{ids:batch.join(",")},read).catch(()=>null) : null;
     const results=new Map(Array.isArray(relayed?.quotes)?relayed.quotes.flatMap((row)=>quote(row,requested,now)):[]);
-    for (const host of eastmoneyIndexHosts) {
+    for (const host of eastmoneyQuoteHosts) {
       const remaining=batch.filter((id)=>(results.get(id)?.date??"")<dataDate);
       if (!remaining.length) break;
       const url = new URL("/api/qt/ulist.np/get",host);

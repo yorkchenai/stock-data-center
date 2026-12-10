@@ -122,20 +122,21 @@ try {
   const indexPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const indices=[
     ["1.000001","上证指数"],["0.399001","深证成指"],["0.399006","创业板指"],["1.000688","科创50"],
-    ["90.BK1036","半导体"],["2.931865","中证半导"],["2.H30007","芯片产业"],["0.980017","国证芯片"],
-    ["2.931582","数字经济"],["2.930713","CS人工智"],["90.BK1408","机器人"],["0.980022","机器人产业"],
+    ["2.H30184","半导体"],["2.931865","中证半导"],["2.H30007","芯片产业"],["0.980017","国证芯片"],
+    ["2.931582","数字经济"],["2.930713","CS人工智"],["2.H30590","机器人"],["0.980022","机器人产业"],
   ];
   await indexPage.addInitScript((records)=>localStorage.setItem("stock-data-center.market-indexes.v1",JSON.stringify(records)),
     indices.map(([id,name])=>({id,name})));
   await indexPage.route("https://push2his.eastmoney.com/**",(route)=>route.abort());
   await indexPage.route("https://push2.eastmoney.com/**",(route)=>route.abort());
+  await indexPage.route("https://push2delay.eastmoney.com/**",(route)=>route.abort());
   await indexPage.route("https://proxy.finance.qq.com/**",(route)=>route.abort());
   const funds=new URL("funds.html",url);
   funds.search=url.search;
   await indexPage.goto(funds.href,{waitUntil:"domcontentloaded"});
   const sectorHistory = indexPage.waitForResponse((response)=>{
     const request = new URL(response.url());
-    return request.pathname==="/api/index-market" && request.searchParams.get("id")==="90.BK1036";
+    return request.pathname==="/api/index-market" && request.searchParams.get("id")==="2.H30184";
   },{timeout:15_000}).catch(()=>null);
   await indexPage.getByRole("button",{name:"展开其余 8 个指数"}).click();
   const timestamps=await Promise.all(indices.map(async([id])=>{
@@ -150,7 +151,7 @@ try {
   const desktop=await browser.newPage({viewport:{width:1440,height:900}});
   await desktop.addInitScript((records)=>localStorage.setItem("stock-data-center.market-indexes.v1",JSON.stringify(records)),
     indices.map(([id,name])=>({id,name})));
-  await desktop.route(/\/api\/index-market\?|https:\/\/(?:push2his\.eastmoney\.com|push2\.eastmoney\.com|proxy\.finance\.qq\.com)\//,
+  await desktop.route(/\/api\/index-market\?|https:\/\/(?:push2(?:his|delay)?\.eastmoney\.com|proxy\.finance\.qq\.com)\//,
     (route)=>route.abort());
   await desktop.goto(funds.href,{waitUntil:"domcontentloaded"});
   await desktop.getByRole("button",{name:"展开其余 8 个指数"}).click();
@@ -166,7 +167,7 @@ try {
   const history = await sectorHistory;
   const historyData = history?.ok() ? await history.json() : null;
   if (historyData?.rows?.length>1 || historyData?.intraday?.trend?.length>1) {
-    await indexPage.locator('[data-index-quote="90.BK1036"] canvas').waitFor({timeout:8_000});
+    await indexPage.locator('[data-index-quote="2.H30184"] canvas').waitFor({timeout:8_000});
   } else {
     console.log(`Sector history did not return enough points (${history?.status()??"timeout"}); quote displays verified.`);
   }

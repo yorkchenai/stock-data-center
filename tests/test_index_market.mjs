@@ -55,12 +55,12 @@ test("keeps trying quote sources when the relay or first upstream returns yester
   const read=async(url)=>{
     if (url.origin===relay) return Response.json({quotes:[chip,sector].map((id)=>({id,close:100,previousClose:99,asOf:yesterday}))});
     requests.push(url.searchParams.get("secids"));
-    const first=url.hostname==="push2his.eastmoney.com";
-    return Response.json({data:{diff:first ? [{f13:90,f12:"BK1036",f2:99,f18:98,f124:earlier/1000}] :
+    const fallback=url.hostname==="push2delay.eastmoney.com";
+    return Response.json({data:{diff:!fallback ? [{f13:90,f12:"BK1036",f2:99,f18:98,f124:earlier/1000}] :
       [{f13:90,f12:"BK1036",f2:110,f18:100,f124:now/1000}]}});
   };
   const results=await fetchMarketQuotes([chip,sector],now,read,relay);
-  assert.deepEqual(requests,Array(2).fill(`${chip},${sector}`));
+  assert.deepEqual(requests,Array(3).fill(`${chip},${sector}`));
   assert.equal(results.get(chip).close,110);
   assert.equal(results.get(chip).date,"2026-11-30");
   assert.equal(results.get(sector).asOf,yesterday);

@@ -1,4 +1,4 @@
-"""Eastmoney primary and Tencent fallback, normalized to unadjusted prices."""
+"""Historical daily providers, normalized to unadjusted prices."""
 import json
 import urllib.parse
 import urllib.request
@@ -6,6 +6,7 @@ import urllib.request
 import pandas as pd
 
 from .validation import COLUMNS, normalize_daily
+from .baostock_daily import VERSION as BAOSTOCK_VERSION, baostock
 
 HEADERS = {"User-Agent": "Mozilla/5.0", "Accept": "application/json,text/plain,*/*"}
 
@@ -61,10 +62,12 @@ class FetchError(RuntimeError):
 
 
 def fetch_daily(instrument, start, end, source="auto", validator=None):
-    providers = {"eastmoney": eastmoney, "tencent": tencent}
+    providers = {"baostock": baostock, "eastmoney": eastmoney, "tencent": tencent}
+    if instrument.kind != "stock":
+        del providers["baostock"]
     names = list(providers) if source == "auto" else [source]
     if any(name not in providers for name in names):
-        raise ValueError("source must be auto, eastmoney or tencent")
+        raise ValueError("source must be auto or one of " + ", ".join(providers))
     attempts = []
     for name in names:
         try:
@@ -75,8 +78,11 @@ def fetch_daily(instrument, start, end, source="auto", validator=None):
             if validator:
                 validator(frame)
             attempts.append({"source": name, "status": "success", "rows": len(frame)})
-            return frame, {"source": name, "adjustment": "none", "attempts": attempts,
-                           "volume_unit": "100-share lots", "turnover_unit": "CNY"}
+            provenance = {"source": name, "adjustment": "none", "attempts": attempts,
+                          "volume_unit": "100-share lots", "turnover_unit": "CNY"}
+            if name == "baostock":
+                provenance["provider_version"] = BAOSTOCK_VERSION
+            return frame, provenance
         except Exception as exc:
             attempts.append({"source": name, "status": "failed", "error": f"{type(exc).__name__}: {exc}"})
     raise FetchError(attempts)

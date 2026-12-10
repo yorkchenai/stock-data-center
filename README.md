@@ -127,7 +127,7 @@ python -m stock_analysis sh000001 --kind index --start 2025-01-01 --end 2026-11-
 python -m stock_analysis 399006 --start 2025-01-01 --end 2026-11-20
 ```
 
-`--start` 默认为 2020-01-01。`--end` 默认为上海时区的昨天，以避开当天未收盘的日线。`--window 120` 控制绘图末尾展示条数，计算保留整个输入区间。`--source auto` 按东方财富、腾讯顺序尝试，也可显式选择 `eastmoney` 或 `tencent`。请求与校验失败均记录在报告，全部失败时命令返回非零退出码。
+`--start` 默认为 2020-01-01。`--end` 默认为上海时区的昨天，以避开当天未收盘的日线。`--window 120` 控制绘图末尾展示条数，计算保留整个输入区间。`--source auto` 对 A 股依次尝试 BaoStock 0.9.4、东方财富、腾讯，对指数依次尝试东方财富、腾讯。可显式选择 `baostock`、`eastmoney` 或 `tencent`。请求与校验失败均记录在报告，全部失败时命令返回非零退出码。
 
 离线重算已有真实行情。
 
@@ -192,6 +192,8 @@ PR 测试工作流会用仓库内真实科创50历史生成 `analysis-sample-<ru
 Artifacts 下载及保留规则见 [GitHub 文档](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)。Release 的附件与访问规则见 [GitHub 文档](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)。本次 Release 上传路径尚未实际执行验收，当前执行环境的 GitHub CLI API 请求返回 Forbidden。
 
 东方财富使用 `secid=1.<沪市代码>` 或 `0.<深市代码>`，日线 `klt=101`，不复权 `fqt=0`。腾讯使用 AKShare `stock_zh_a_hist_tx(..., adjust="")`，该函数支持股票和指数，按年份取历史，返回成交量为股、成交额为元。这里固定 AKShare 1.20.65 以固定该字段契约，成交量除以100转换为手。此前 `index_zh_daily_tx` 固定使用前复权参数，本次使用显式不复权接口统一主备口径。单次运行采用一个来源的完整序列。
+
+GitHub Actions 的 A 股日线采集使用固定版本 `baostock==0.9.4`，按 `adjustflag=3` 获取不复权日线。成交量由股转手，成交额为元。BaoStock 的 `previous_close`、`turnover_rate_pct`、`is_st` 和 `trade_status` 随 CSV 与指标 JSON 输出。换手率直接记录百分数，`trade_status` 的 `1` 为交易、`0` 为停牌。源数据缺失的可选值留空。网页动态取数使用现有 HTTPS 行情接口。
 
 数据校验拒绝缺字段、重复日期、非法日期、非有限值、非正价格、OHLC 上下界错误、负量额及非交易日。缺口单独记录，保留停牌零成交数据，不补造行。XSHG 日历作为沪深交易日参考，比较完整请求区间。指数内部交易日缺口触发备用源；首尾缺口可能来自发布日期或截断，报告保留。报告保留全部 `missing_sessions`，并按有来源的证据登记拆分为 `confirmed_suspension_sessions` 和 `unverified_missing_sessions`。`stock_analysis/suspensions.json` 当前仅登记核实过的中芯国际 2025-09-01 至 2025-09-08 停牌区间和 2025-09-09 复牌日，记录两份公告链接及核实日期。其他日期、其他代码的缺口继续保持未核实。停牌期间若来源返回行情，会记录 `suspension_data_conflicts`，不自动删除原始行。`active_session_dates_match` 仅表示本次日期与已登记停牌证据一致。股票的 `completeness_verified` 继续为 false，因为上市及全部停牌资料覆盖尚未完整建立。核实证据见 [补充验收记录](docs/pr1-followup-validation.md)。
 

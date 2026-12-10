@@ -7,6 +7,7 @@ import pandas as pd
 
 COLUMNS = ["date", "open", "close", "high", "low", "volume_lots", "turnover_cny"]
 NUMERIC_COLUMNS = COLUMNS[1:]
+OPTIONAL_COLUMNS = ["previous_close", "turnover_rate_pct", "is_st", "trade_status"]
 
 
 def last_completed_session(now):
@@ -44,7 +45,8 @@ def normalize_daily(frame):
         raise ValueError(f"Missing required fields: {sorted(missing)}")
     if frame.empty:
         raise ValueError("No historical rows returned")
-    frame = frame[COLUMNS].copy()
+    extras = [name for name in OPTIONAL_COLUMNS if name in frame.columns]
+    frame = frame[COLUMNS + extras].copy()
     frame["date"] = pd.to_datetime(frame.date, errors="raise")
     if frame.date.isna().any() or (frame.date != frame.date.dt.normalize()).any():
         raise ValueError("Dates must be non-null daily dates")
@@ -60,6 +62,15 @@ def normalize_daily(frame):
         raise ValueError("Inconsistent OHLC bounds")
     if (frame[["volume_lots", "turnover_cny"]] < 0).any().any():
         raise ValueError("Negative volume or turnover")
+    for name in extras:
+        values = pd.to_numeric(frame[name].replace("", pd.NA), errors="raise")
+        if not np.isfinite(values.dropna().to_numpy(dtype=float)).all() or (values.dropna() < 0).any():
+            raise ValueError(f"Invalid {name}")
+        if name in {"is_st", "trade_status"}:
+            if not values.dropna().isin([0, 1]).all():
+                raise ValueError(f"Invalid {name} flag")
+            values = values.astype("Int64")
+        frame[name] = values
     if (frame.date.dt.weekday >= 5).any():
         raise ValueError("Weekend trading dates")
     return frame

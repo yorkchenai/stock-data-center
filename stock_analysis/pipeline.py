@@ -83,7 +83,7 @@ def main(argv=None):
     parser.add_argument("--start", default="2020-01-01")
     yesterday = datetime.now(ZoneInfo("Asia/Shanghai")).date() - timedelta(days=1)
     parser.add_argument("--end", default=yesterday.isoformat(), help="YYYY-MM-DD, default yesterday in Asia/Shanghai")
-    parser.add_argument("--source", choices=["auto", "eastmoney", "tencent"], default="auto")
+    parser.add_argument("--source", choices=["auto", "baostock", "eastmoney", "tencent"], default="auto")
     parser.add_argument("--input", type=Path, help="Offline CSV in the canonical daily schema")
     parser.add_argument("--output-root", type=Path, default=Path("results"))
     parser.add_argument("--window", type=int, default=120)

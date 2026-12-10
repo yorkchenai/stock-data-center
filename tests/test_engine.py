@@ -203,17 +203,27 @@ class ProviderTests(TestCase):
     def test_fallback_after_network_or_data_failure(self):
         for primary in [RuntimeError("network blocked"), numerical_fixture([10]).drop(columns="turnover_cny")]:
             kwargs = {"side_effect": primary} if isinstance(primary, Exception) else {"return_value": primary}
-            with mock.patch.object(data, "eastmoney", **kwargs), mock.patch.object(data, "tencent", return_value=numerical_fixture([10, 11])):
+            with mock.patch.object(data, "baostock", side_effect=TimeoutError("BaoStock unavailable")), \
+                    mock.patch.object(data, "eastmoney", **kwargs), mock.patch.object(data, "tencent", return_value=numerical_fixture([10, 11])):
                 frame, report = data.fetch_daily(resolve_symbol("600519"), "2025-01-01", "2025-01-10")
                 self.assertEqual(len(frame), 2)
                 self.assertEqual(report["source"], "tencent")
-                self.assertEqual(report["attempts"][0]["status"], "failed")
+                self.assertEqual([(x["source"], x["status"]) for x in report["attempts"]],
+                                 [("baostock", "failed"), ("eastmoney", "failed"), ("tencent", "success")])
 
-    def test_both_fail_without_inventing_rows(self):
-        with mock.patch.object(data, "eastmoney", side_effect=OSError("blocked")), mock.patch.object(data, "tencent", side_effect=OSError("blocked")):
+    def test_all_fail_without_inventing_rows(self):
+        with mock.patch.object(data, "baostock", side_effect=OSError("blocked")), \
+                mock.patch.object(data, "eastmoney", side_effect=OSError("blocked")), mock.patch.object(data, "tencent", side_effect=OSError("blocked")):
             with self.assertRaises(data.FetchError) as error:
                 data.fetch_daily(resolve_symbol("600519"), "2025-01-01", "2025-01-10")
-            self.assertEqual(len(error.exception.attempts), 2)
+            self.assertEqual(len(error.exception.attempts), 3)
+
+    def test_index_daily_keeps_eastmoney_primary(self):
+        with mock.patch.object(data, "baostock") as bao, \
+                mock.patch.object(data, "eastmoney", return_value=numerical_fixture([10, 11])):
+            _, report = data.fetch_daily(resolve_symbol("000688"), "2025-01-01", "2025-01-10")
+        bao.assert_not_called()
+        self.assertEqual(report["source"], "eastmoney")
 
 
 class PipelineTests(TestCase):

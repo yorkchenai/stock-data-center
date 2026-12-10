@@ -22,6 +22,8 @@ const interval = 60_000;
 const quoteStatus = $("index-quote-status");
 let calendar, timer, pending;
 let directory, expanded = false, searchVersion = 0;
+const historyPending = new Set(), historyAttempt = new Map();
+const historyRetryMs = 5 * 60_000;
 
 function selectedIndexes() {
   try {
@@ -136,10 +138,11 @@ function renderQuote(element,id) {
     }
   }
   const clock = marketClock(calendar);
-  const delayed = !live?.snapshot && (failedQuotes.has(id) || clock.dataDate>latest.date ||
+  const expired = Boolean(clock.dataDate && clock.dataDate>latest.date);
+  const delayed = !live?.snapshot && (failedQuotes.has(id) || expired ||
     (clock.phase==="trading" && (!live || Date.now()-(live.asOf??Date.parse(`${live.date}T${live.time}:00+08:00`))>180_000)));
   const timestamp = live ? `${live.date} ${live.time} · 东方财富` : `${daily.date} · ${quote.source}日线`;
-  element.append(node("small",timestamp+(live?.snapshot?" · 最近快照":delayed?" · 待更新":"")));
+  element.append(node("small",timestamp+(expired?" · 数据过期":live?.snapshot?" · 最近快照":delayed?" · 待更新":"")));
 }
 
 function updateCard(id) {
@@ -182,6 +185,20 @@ function render() {
   expand.textContent = expanded ? "收起其余指数" : `展开其余 ${remaining} 个指数`;
 }
 
+function refreshHistory(id, force=false) {
+  if (historyPending.has(id)) return;
+  const now=Date.now(), target=marketClock(calendar,now).dataDate??shanghaiToday();
+  const old=quotes.get(id);
+  const oldDate=[old?.intraday?.date??"",old?.rows.at(-1)?.date??""].sort().at(-1);
+  if (!force && (oldDate>=target || now-(historyAttempt.get(id)??0)<historyRetryMs)) return;
+  historyPending.add(id); historyAttempt.set(id,now);
+  void loadIndex(id).catch(()=>null).then(next=>{
+    const nextDate=[next?.intraday?.date??"",next?.rows.at(-1)?.date??""].sort().at(-1);
+    if (!old || nextDate>=oldDate && next) quotes.set(id,next);
+    updateCard(id);
+  }).finally(()=>historyPending.delete(id));
+}
+
 function refresh() {
   render();
   if (analysisOrigin && portfolioApp!=="true" && !snapshotRequest) {
@@ -192,12 +209,7 @@ function refresh() {
       }).catch(()=>{snapshotRequest=null;});
   }
   for (const {id} of visibleIndexes()) {
-    if (quotes.has(id)) continue;
-    quotes.set(id,undefined);
-    void loadIndex(id).catch(() => null).then((quote) => {
-      quotes.set(id,quote);
-      updateCard(id);
-    });
+    refreshHistory(id);
   }
   quoteLoop();
 }
@@ -231,7 +243,10 @@ function quoteLoop(request = true) {
   quoteStatus.textContent=lunchRetry ? "午间休市 · 正在补取今日行情" :
     clock.phase==="break" ? "午间休市 · 北京时间 13:00 继续刷新" :
     polling ? "盘中每 60 秒刷新 · 北京时间" : "休市 · 显示最近行情（北京时间）";
-  if (request) void updateQuotes(ids);
+  if (request) {
+    void updateQuotes(ids);
+    for (const id of ids) refreshHistory(id);
+  }
   if (polling || clock.next!==null) {
     const delay=Math.min(polling?interval:86_400_000,clock.next===null?Infinity:Math.max(500,clock.next-now));
     timer=setTimeout(quoteLoop,delay);
@@ -368,7 +383,7 @@ window.addEventListener("storage",(event)=>{
 });
 window.addEventListener("pageshow",(event)=>{if (event.persisted) reloadSelection();});
 $("index-refresh").addEventListener("click",()=>{
-  for (const {id} of visibleIndexes()) if (quotes.get(id)===null) quotes.delete(id);
+  for (const {id} of visibleIndexes()) refreshHistory(id,true);
   refreshVisible();
 });
 void readJSON(new URL("../calendar.json",import.meta.url)).then((data)=>{calendar=data;quoteLoop(false);}).catch(()=>{});

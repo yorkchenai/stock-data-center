@@ -134,10 +134,6 @@ try {
   const funds=new URL("funds.html",url);
   funds.search=url.search;
   await indexPage.goto(funds.href,{waitUntil:"domcontentloaded"});
-  const sectorHistory = indexPage.waitForResponse((response)=>{
-    const request = new URL(response.url());
-    return request.pathname==="/api/index-market" && request.searchParams.get("id")==="2.H30184";
-  },{timeout:15_000}).catch(()=>null);
   await indexPage.getByRole("button",{name:"展开其余 8 个指数"}).click();
   const timestamps=await Promise.all(indices.map(async([id])=>{
     const card=indexPage.locator(`[data-index-quote="${id}"]`);
@@ -164,13 +160,17 @@ try {
     return [id,await timestamp.innerText()];
   }));
   console.log("Published desktop index snapshots displayed:",JSON.stringify(snapshots));
-  const history = await sectorHistory;
-  const historyData = history?.ok() ? await history.json() : null;
-  if (historyData?.rows?.length>1 || historyData?.intraday?.trend?.length>1) {
-    await indexPage.locator('[data-index-quote="2.H30184"] canvas').waitFor({timeout:8_000});
-  } else {
-    console.log(`Sector history did not return enough points (${history?.status()??"timeout"}); quote displays verified.`);
-  }
+  const sectorCurves=await Promise.all(indices.filter(([id])=>id.startsWith("2.")).map(async ([id])=>{
+    const select=`[data-index-quote="${id}"] canvas`;
+    const curve=desktop.locator(select);
+    await Promise.all([curve.waitFor({timeout:15_000}),indexPage.locator(select).waitFor({timeout:15_000})]);
+    const title=await curve.getAttribute("title");
+    assert.match(title,/^近期日线走势 · (东方财富|中证指数)$/);
+    assert.equal(await curve.evaluate((canvas)=>canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height)
+      .data.some((component,i)=>i%4===3 && component>0)),true);
+    return [id,title];
+  }));
+  console.log("Published sector curves drawn from the daily snapshot with external sources blocked:",JSON.stringify(sectorCurves));
   console.log("Published mobile index board, stock lookup, watchlist and theme controls passed.");
 } finally {
   await browser.close();

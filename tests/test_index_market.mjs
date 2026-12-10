@@ -1,13 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchPublicIndexMarket } from "../worker/snapshots/index-market.mjs";
-import { fetchMarketQuotes, fetchRelayIndexHistory } from "../web/funds/market-quotes.mjs";
+import { fetchEastmoneyIndexHistory, fetchMarketQuotes, fetchRelayIndexHistory, readIndexHistorySnapshot } from "../web/funds/market-quotes.mjs";
 
 const origin="https://yorkchenai.github.io";
 const relay="https://relay.example";
 const now=Date.parse("2026-11-30T05:13:00Z");
 const headers={Origin:origin};
 const request=(query,init={})=>new Request(relay+"/api/index-market?"+query,{headers,...init});
+
+test("sector mini charts keep only recent daily points with the exact index identity",async()=>{
+  const id="2.931865", from="2026-11-26",to="2026-11-30";
+  const rows=[{date:"2026-11-26",close:103},{date:"2026-11-27",close:101},{date:to,close:107}];
+  const history=await fetchEastmoneyIndexHistory(id,from,to,async(url)=>{
+    assert.equal(url.searchParams.get("secid"),id);
+    const code=url.hostname==="push2.eastmoney.com"?"931865":"H30007";
+    return Response.json({data:{code,market:2,klines:rows.map(({date,close})=>`${date},100,${close}`)}});
+  });
+  assert.deepEqual(history,{rows,source:"东方财富"});
+  const malformed=[
+    {id:"2.H30007",source:"东方财富",rows:[rows[0],rows[0]]},
+    {id:"2.930713",source:"中证指数",rows:[rows[0],{date:"2026-12-01",close:90}]},
+    {id:"2.H30184",source:"中证指数",rows:[{date:"2026-11-03",close:100},{date:"2026-11-04",close:90}]},
+  ];
+  assert.deepEqual([...readIndexHistorySnapshot({version:1,histories:[{id,...history},...malformed]},now)],[[id,history]]);
+});
 
 test("validates public index quotes, merges the two upstream responses, and emits CORS",async()=>{
   const calls=[];

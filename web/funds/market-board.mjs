@@ -1,8 +1,7 @@
-import { validDate } from "../engine.mjs";
-import { eastmoneyURL, fetchTencent } from "../providers.mjs";
+import { fetchTencent } from "../providers.mjs";
 import { marketClock } from "../timeframes.mjs";
 import { shanghaiToday } from "./data.mjs";
-import { eastmoneyIndexHosts, fetchMarketQuotes, fetchRelayIndexHistory, readIndexSnapshot } from "./market-quotes.mjs?v=sector-refresh-1";
+import { fetchEastmoneyIndexHistory, fetchMarketQuotes, fetchRelayIndexHistory, readIndexHistorySnapshot, readIndexSnapshot } from "./market-quotes.mjs?v=index-curves-1";
 import { commonIndexes as common, defaultMarketIndexes, marketIndexStorageKey as storageKey,
   marketIndexesChanged, readStoredMarketIndexes, visibleIndexCount as limit } from "./market-index-selection.mjs";
 
@@ -17,7 +16,8 @@ const picker = $("index-picker"), toggle = $("index-search-toggle"), input = $("
 const results = $("index-options"), status = $("index-search-status");
 const quotes = new Map();
 const liveQuotes = new Map(), failedQuotes = new Set();
-let snapshotQuotes = new Map(), snapshotRequest, snapshotLoaded = false;
+const snapshotQuotes = new Map(), snapshotHistories = new Map();
+let snapshotRequest, snapshotLoaded = false;
 const interval = 60_000;
 const quoteStatus = $("index-quote-status");
 const refreshButton = $("index-refresh"), refreshStatus = $("index-refresh-status");
@@ -51,25 +51,8 @@ async function loadIndex(id) {
   const instrument = {market:market==="1" ? "sh" : "sz",code,kind:"index"};
   const end = shanghaiToday();
   const start = new Date(Date.parse(end)-40*86_400_000).toISOString().slice(0,10);
-  try {
-    const url = new URL(eastmoneyURL(instrument,start,end));
-    url.searchParams.set("secid",id);
-    url.searchParams.set("lmt","40");
-    const rows = await Promise.any(eastmoneyIndexHosts.map(async (host) => {
-      const {data} = await readJSON(new URL(url.pathname+url.search,host),"no-store");
-      if (data?.code !== code || data.market !== Number(market) || !data.klines?.length)
-        throw new Error("指数行情缺失");
-      return data.klines.map((line) => {
-        const [rawDate,,rawClose] = line.split(",");
-        const date = validDate(rawDate), close = Number(rawClose);
-        if (date < start || date > end || !Number.isFinite(close) || close <= 0)
-          throw new Error("指数行情有误");
-        return {date,close};
-      }).sort((a,b) => a.date.localeCompare(b.date));
-    }));
-    const history={rows,source:"东方财富"};
-    if (lastDate(history)>lastDate(best)) best=history;
-  } catch {}
+  const direct=await fetchEastmoneyIndexHistory(id,start,end).catch(()=>null);
+  if (lastDate(direct)>lastDate(best)) best=direct;
   if (lastDate(best)<dataDate && (/^(?:1\.000|0\.399)\d{3}$/.test(id) || verifiedTencentSectorNames.has(id))) {
     const expectedName=verifiedTencentSectorNames.get(id);
     const read=async url=>{
@@ -119,7 +102,9 @@ function node(type,text,className) {
 }
 function cardQuote(id) {
   const quote = quotes.get(id);
-  const rows = quote?.rows??[];
+  const saved = snapshotHistories.get(id);
+  const history = saved && ((quote?.rows.length??0)<2 || saved.rows.at(-1).date>quote.rows.at(-1).date) ? saved : quote;
+  const rows = history?.rows??[];
   const daily = rows.at(-1), intraday = liveQuotes.get(id);
   const minute = quote?.intraday;
   const snapshot = snapshotQuotes.get(id);
@@ -127,11 +112,11 @@ function cardQuote(id) {
   const current = timestampKey(intraday)>=timestampKey(minute) ? intraday : minute;
   const newest = timestampKey(snapshot)>timestampKey(current) ? snapshot : current;
   const live = newest && (!daily || newest.date>=daily.date) ? newest : null;
-  return {quote,rows,daily,minute,live,latest:live??daily};
+  return {quote,history,rows,daily,minute,live,latest:live??daily};
 }
 
 function renderQuote(element,id) {
-  const {quote,rows,daily,minute,live,latest}=cardQuote(id);
+  const {quote,history,rows,daily,minute,live,latest}=cardQuote(id);
   if (!latest) {
     element.replaceChildren(node("p",quote===null || failedQuotes.has(id)?"行情暂不可用":"载入中…","fund-note"));
     return;
@@ -147,7 +132,7 @@ function renderQuote(element,id) {
     element.append(node("p",signed.format(change)+" · "+signed.format(100*change/reference)+"%",tone));
     if (curve.length>1) {
       const canvas=trend(curve,change>=0);
-      canvas.title=minuteCurve ? "最近交易日分时走势" : "近期日线走势";
+      canvas.title=minuteCurve ? "最近交易日分时走势" : `近期日线走势 · ${history.source}`;
       element.append(canvas);
     }
   }
@@ -155,7 +140,7 @@ function renderQuote(element,id) {
   const expired = Boolean(clock.dataDate && clock.dataDate>latest.date);
   const delayed = !live?.snapshot && (failedQuotes.has(id) || expired ||
     (clock.phase==="trading" && (!live || Date.now()-(live.asOf??Date.parse(`${live.date}T${live.time}:00+08:00`))>180_000)));
-  const timestamp = live ? `${live.date} ${live.time} · 东方财富` : `${daily.date} · ${quote.source}日线`;
+  const timestamp = live ? `${live.date} ${live.time} · 东方财富` : `${daily.date} · ${history.source}日线`;
   element.append(node("small",timestamp+(expired?" · 数据过期":live?.snapshot?" · 最近快照":delayed?" · 待更新":"")));
 }
 
@@ -225,6 +210,9 @@ function refreshSnapshot(force=false) {
     .then((data)=>{
       for (const [id,value] of readIndexSnapshot(data)) {
         if (value.asOf>=(snapshotQuotes.get(id)?.asOf??0)) snapshotQuotes.set(id,value);
+      }
+      for (const [id,value] of readIndexHistorySnapshot(data)) {
+        if (value.rows.at(-1).date>=(snapshotHistories.get(id)?.rows.at(-1).date??"")) snapshotHistories.set(id,value);
       }
       snapshotLoaded=true;
       for (const {id} of visibleIndexes()) updateCard(id);

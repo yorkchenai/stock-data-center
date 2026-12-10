@@ -164,13 +164,19 @@ try {
       await route.fulfill({json:{version:1,quotes:[
         {id:"90.BK1036",close:110,previousClose:100,asOf:previous},
         {id:"2.931865",close:manual?106:90,previousClose:100,asOf:manual?morning+60_000:previous},
-      ]}});
+      ],histories:[{id:"2.931865",source:"中证指数",rows:[
+        {date:"2026-11-25",close:96},{date:"2026-11-26",close:100},{date:"2026-11-27",close:90},
+      ]}]}});
     });
     await desktopIndexPage.goto(origin+"funds.html");
     const direct=desktopIndexPage.locator('[data-index-quote="90.BK1036"]');
     const cached=desktopIndexPage.locator('[data-index-quote="2.931865"]');
     await direct.getByText("120.00",{exact:true}).waitFor();
     await cached.getByText("90.00",{exact:true}).waitFor();
+    const curve=cached.locator('canvas[title="近期日线走势 · 中证指数"]');
+    await curve.waitFor();
+    assert.equal(await curve.evaluate((canvas)=>canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height)
+      .data.some((component,i)=>i%4===3 && component>0)),true);
     assert.match(await direct.locator("small").textContent(),/2026-11-30 11:30 · 东方财富$/);
     assert.match(await cached.locator("small").textContent(),/2026-11-27 15:00 · 东方财富 · (?:最近快照|数据过期)$/);
     await desktopIndexPage.getByText("午间休市 · 正在补取今日行情",{exact:true}).waitFor();
@@ -184,6 +190,7 @@ try {
     releaseSnapshot();
     await desktopIndexPage.getByRole("status").getByText("刷新完成 · 2026-11-30 行情 2/2 个。",{exact:true}).waitFor();
     await cached.getByText("106.00",{exact:true}).waitFor();
+    await curve.waitFor();
     assert.equal(snapshots,2);
   } finally {
     await desktopIndexPage.close();

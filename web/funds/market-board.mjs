@@ -24,6 +24,8 @@ let calendar, timer, pending;
 let directory, expanded = false, searchVersion = 0;
 const historyPending = new Set(), historyAttempt = new Map();
 const historyRetryMs = 5 * 60_000;
+// Exact Tencent code/name identities verified by provider probe 48511527330.
+const verifiedTencentSectorNames = new Map([["0.399262","数字经济"],["0.980017","国证芯片"],["0.980022","机器人产业"]]);
 
 function selectedIndexes() {
   try {
@@ -67,8 +69,19 @@ async function loadIndex(id) {
     const history={rows,source:"东方财富"};
     if (lastDate(history)>lastDate(best)) best=history;
   } catch {}
-  if (lastDate(best)<dataDate && /^(?:1\.000|0\.399)\d{3}$/.test(id)) {
-    const rows=await fetchTencent(instrument,start,end,readJSON).catch(()=>[]);
+  if (lastDate(best)<dataDate && (/^(?:1\.000|0\.399)\d{3}$/.test(id) || verifiedTencentSectorNames.has(id))) {
+    const expectedName=verifiedTencentSectorNames.get(id);
+    const read=async url=>{
+      const payload=await readJSON(url);
+      if (expectedName) {
+        const key=instrument.market+instrument.code;
+        const identity=payload?.data?.[key]?.qt?.[key];
+        if (!Array.isArray(identity) || identity[1]!==expectedName || identity[2]!==instrument.code)
+          throw new Error("腾讯指数身份未验证");
+      }
+      return payload;
+    };
+    const rows=await fetchTencent(instrument,start,end,read).catch(()=>[]);
     const history={rows,source:"腾讯财经"};
     if (lastDate(history)>lastDate(best)) best=history;
   }

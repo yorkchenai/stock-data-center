@@ -1,0 +1,115 @@
+name: Safe stock test artifact cleanup
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Delete eligible temporary test artifacts (false = dry run)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: write
+  pull-requests: read
+  issues: read
+concurrency:
+  group: stock-test-artifact-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: github.repository == 'yorkchenai/stock-data-center' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@v7
+        env:
+          APPLY: ${{ inputs.apply }}
+        with:
+          script: |
+            const { execFileSync } = require('node:child_process');
+            const { owner, repo } = context.repo;
+            if (owner !== 'yorkchenai' || repo !== 'stock-data-center') throw Error('Wrong repository');
+            const scope = {owner, repo};
+            const apply = process.env.APPLY === 'true';
+            const cutoff = Date.now() - 7 * 86400000;
+            const allow = new Map([
+              ['pages-live-probe', '.github/workflows/pages.yml'],
+              ['pages-review', '.github/workflows/pages.yml'],
+              ['analysis-sample', '.github/workflows/test-analysis.yml'],
+              ['interactive-demo', '.github/workflows/test-analysis.yml'],
+              ['fund-chart-review', '.github/workflows/fund-chart-review.yml']
+            ]);
+            const keepArtifacts = new Set(), keepRuns = new Set();
+            function scan(s) {
+              for (const m of String(s || '').matchAll(/\/artifacts\/(\d+)/g)) keepArtifacts.add(m[1]);
+              for (const m of String(s || '').matchAll(/\/actions\/runs\/(\d+)/g)) keepRuns.add(m[1]);
+              for (const m of String(s || '').matchAll(/(?:pages-live-probe|pages-review|analysis-sample|interactive-demo|fund-chart-review)-(\d+)-\d+/g)) keepRuns.add(m[1]);
+            }
+            // Reference scan must succeed before any mutation. Exit code 1 is grep's no-match result.
+            try {
+              scan(execFileSync('git', ['grep','-I','-n','-E','/artifacts/[0-9]+|/actions/runs/[0-9]+|(pages-live-probe|pages-review|analysis-sample|interactive-demo|fund-chart-review)-[0-9]+-[0-9]+','HEAD','--','.'], {encoding:'utf8',maxBuffer:16000000}));
+            } catch(e) { if(e.status !== 1) throw e; }
+            const prs = await github.paginate(github.rest.pulls.list,{...scope,state:'all',per_page:100});
+            const openPRs = new Set(prs.filter(p=>p.state==='open').map(p=>p.number));
+            const openRefs = new Set(prs.filter(p=>p.state==='open').map(p=>p.head.ref));
+            const openShas = new Set(prs.filter(p=>p.state==='open').map(p=>p.head.sha));
+            const issues = await github.paginate(github.rest.issues.listForRepo,{...scope,state:'all',per_page:100});
+            for(const i of issues) scan(i.body);
+            for(const p of prs) scan(p.body);
+            const issueComments = await github.paginate(github.rest.issues.listCommentsForRepo,{...scope,per_page:100});
+            for(const c of issueComments) scan(c.body);
+            const reviewComments = await github.paginate(github.rest.pulls.listReviewCommentsForRepo,{...scope,per_page:100});
+            for(const c of reviewComments) scan(c.body);
+            for(const p of prs) {
+              const reviews = await github.paginate(github.rest.pulls.listReviews,{...scope,pull_number:p.number,per_page:100});
+              for(const r of reviews) scan(r.body);
+            }
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo,{...scope,per_page:100});
+            const groups = new Map([...allow.keys()].map(k=>[k,[]]));
+            for(const a of artifacts) {
+              const m = /^(pages-live-probe|pages-review|analysis-sample|interactive-demo|fund-chart-review)-(\d+)-(\d+)$/.exec(a.name);
+              if (!a.expired && m && a.workflow_run && String(a.workflow_run.id)===m[2]) groups.get(m[1]).push(a);
+            }
+            const runs = new Map();
+            const candidates = [];
+            const excluded = {recent:0,referenced:0,open_or_unverified_run:0};
+            for(const [group,list] of groups) {
+              list.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||b.id-a.id);
+              for(const a of list.slice(3)) {
+                if (!(Date.parse(a.created_at)<cutoff)) {excluded.recent++;continue;}
+                const id=String(a.workflow_run.id);
+                if (keepArtifacts.has(String(a.id)) || keepRuns.has(id)) {excluded.referenced++;continue;}
+                if (!runs.has(id)) {
+                  const res=await github.rest.actions.getWorkflowRun({...scope,run_id:Number(id)});
+                  runs.set(id,res.data);
+                }
+                const r=runs.get(id);
+                if (r.status!=='completed' || r.path!==allow.get(group) ||
+                    openRefs.has(r.head_branch) || openShas.has(r.head_sha) ||
+                    !Array.isArray(r.pull_requests) || r.pull_requests.some(p=>openPRs.has(p.number))) {
+                  excluded.open_or_unverified_run++;continue;
+                }
+                candidates.push({id:a.id,name:a.name,bytes:a.size_in_bytes,run_id:Number(id),created:a.created_at});
+              }
+            }
+            if(candidates.length>466) throw Error('Approved maximum of 466 exceeded; stop');
+            const bytes=candidates.reduce((n,a)=>n+a.bytes,0);
+            console.log(JSON.stringify({apply,repository:owner+'/'+repo,excluded,candidates,bytes},null,2));
+            await core.summary.addHeading('Temporary test artifact cleanup').addRaw(JSON.stringify({apply,eligible:candidates.length,bytes,excluded},null,2)).addEOL().write();
+            if(!apply) return;
+            let deleted=0, freed=0;
+            for(const a of candidates) {
+              // Only artifact DELETE; no repository files, deployments, releases, runs or databases.
+              const current=await github.rest.actions.getArtifact({...scope,artifact_id:a.id});
+              if(current.data.name!==a.name || current.data.expired || String(current.data.workflow_run?.id)!==String(a.run_id) ||
+                  !(Date.parse(current.data.created_at)<cutoff)) throw Error('Artifact changed; stop');
+              await github.rest.actions.deleteArtifact({...scope,artifact_id:a.id});
+              deleted++; freed+=a.bytes;
+              core.info('Deleted test artifact '+a.id+' '+a.name);
+            }
+            const remaining=await github.paginate(github.rest.actions.listArtifactsForRepo,{...scope,per_page:100});
+            const remainingIds=new Set(remaining.map(a=>a.id));
+            if(candidates.some(a=>remainingIds.has(a.id))) throw Error('Deletion readback failed');
+            await core.summary.addRaw(JSON.stringify({deleted,freed,remaining_count:remaining.length,verified_removed:true},null,2)).addEOL().write();
